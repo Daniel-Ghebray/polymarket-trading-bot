@@ -1,0 +1,31 @@
+# Core async runtime
+aiohttp==3.9.5
+asyncio-mqtt==0.16.2
+
+# Polymarket
+py-clob-client==0.15.0
+
+# Blockchain
+web3==6.20.3
+
+# Database
+asyncpg==0.29.0
+sqlalchemy[asyncio]==2.0.31
+
+# Redis
+redis[hiredis]==5.0.8
+
+# Data validation
+pydantic==2.8.2
+pydantic-settings==2.4.0
+
+# Telegram
+python-telegram-bot==21.5
+
+# Observability
+structlog==24.4.0
+prometheus-client==0.21.0
+
+# Utilities
+python-dotenv==1.0.1
+orjson==3.10.7

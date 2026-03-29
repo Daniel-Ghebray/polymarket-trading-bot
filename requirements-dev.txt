@@ -1,0 +1,21 @@
+# Include production deps
+-r requirements.txt
+
+# Testing
+pytest==8.3.2
+pytest-asyncio==0.23.8
+pytest-cov==5.0.0
+pytest-mock==3.14.0
+fakeredis[lua]==2.24.1
+
+# Linting & formatting
+ruff==0.6.2
+
+# Type checking
+mypy==1.11.1
+
+# Security scanning
+bandit==1.7.9
+
+# Pre-commit hooks
+pre-commit==3.8.0
