@@ -321,17 +321,30 @@ All trading parameters are externalized. Never hardcoded. Defaults defined in `s
 
 ```python
 # Key parameters and their defaults:
+# === Capital (mode-dependent) ===
+STARTING_CAPITAL = 5000            # Paper trading: $5,000 (for meaningful statistics)
+# STARTING_CAPITAL = 300           # Live trading: $300 (when ready)
+BOT_MODE = "paper"                 # "paper" or "live"
+
+# === Edge Detection ===
 MIN_EDGE_THRESHOLD = 0.05          # 5% minimum edge to trade
 MAX_SIGNAL_AGE_MS = 200            # Discard signals older than 200ms
-MAX_POSITION_PCT = 0.02            # 2% of capital per trade
+MAX_SLIPPAGE_PCT = 0.005           # 0.5% max acceptable slippage
+
+# === Position Sizing ===
+MAX_POSITION_PCT = 0.02            # 2% of capital per trade ($100 paper / $6 live)
 MAX_TOTAL_EXPOSURE_PCT = 0.20      # 20% total capital in open positions
 DAILY_LOSS_LIMIT_PCT = 0.03        # -3% daily loss → stop trading
-MAX_SLIPPAGE_PCT = 0.005           # 0.5% max acceptable slippage
+MIN_POSITION_USD = 2.00            # Skip trades below $2 (gas cost protection)
+
+# === Circuit Breakers ===
 CIRCUIT_BREAKER_VELOCITY = 10      # Max trades per minute
 CIRCUIT_BREAKER_LOSS_HOURLY = 0.02 # -2% hourly loss trigger
 CIRCUIT_BREAKER_LOSS_DAILY = 0.05  # -5% daily loss trigger
 CIRCUIT_BREAKER_ACCURACY = 0.30    # Win rate below 30% in last 20 trades
 CIRCUIT_BREAKER_LATENCY_MS = 500   # Latency trigger (3 consecutive)
+
+# === Network ===
 HEARTBEAT_TIMEOUT_S = 5            # WebSocket heartbeat timeout
 RECONNECT_MAX_ATTEMPTS = 10        # Max reconnection attempts
 GAS_PROFIT_MAX_PCT = 0.10          # Gas must be < 10% of expected profit

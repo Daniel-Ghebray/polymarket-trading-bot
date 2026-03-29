@@ -131,9 +131,15 @@ Day 2-3: Signal Detection
   ├── src/core/signal_engine.py     ← True probability calculation
   └── src/core/edge_validator.py    ← NEW — observation mode, no trading
 
-Day 3-4: Logging & Analysis
+Day 3-4: Logging, Analysis & Dashboard
   ├── src/storage/trade_logger.py   ← Log edge observations to Supabase
-  └── scripts/analyze_edges.py      ← NEW — query logged data, generate report
+  ├── scripts/analyze_edges.py      ← NEW — query logged data, generate report
+  └── Basic dashboard               ← NEW — simple web page showing:
+      ├── Edges detected over time (line chart)
+      ├── Edge size distribution (histogram)
+      ├── Estimated edge duration
+      ├── GO/NO-GO status indicator
+      └── Live feed of recent edge detections
 
 Day 4-7: Run & Observe
   ├── Run edge validator 24/7
@@ -228,9 +234,18 @@ Day 15-21: Paper Trading Analysis
 - If contract resolves YES ($1.00): profit = $7.15 per winning trade
 - Main risk at this size: slippage on thin markets — Edge Validator will measure this
 
-**Parameter settings for $300 capital:**
-- `STARTING_CAPITAL`: 300
-- `MAX_POSITION_PCT`: 0.02 (2% = $6.00)
+**Paper trading capital: $5,000**
+Paper trading uses $5,000 simulated capital. This gives $100 per trade at 2% sizing — large enough for meaningful statistics without confusing paper results with real expectations. When switching to live, capital drops to $300 and all percentages apply to the smaller base automatically.
+
+| Mode | Capital | 2% Per Trade | Max Exposure (20%) | Daily Loss Limit (-3%) |
+|------|---------|-------------|-------------------|----------------------|
+| Paper | $5,000 | $100 | $1,000 | $150 |
+| Live | $300 | $6 | $60 | $9 |
+
+**Parameter settings for $300 live capital:**
+- `STARTING_CAPITAL`: 300 (live) / 5000 (paper)
+- `BOT_MODE`: "paper" or "live"
+- `MAX_POSITION_PCT`: 0.02 (2%)
 - `MIN_POSITION_USD`: 2.00 (below this, skip the trade)
 - `GAS_PROFIT_MAX_PCT`: 0.10 (10%) — Polygon gas is cheap enough
 - Scale up capital if strategy proves profitable in paper trading
