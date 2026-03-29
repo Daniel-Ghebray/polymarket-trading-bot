@@ -68,7 +68,10 @@ class TelegramAlerter:
             True if the message was sent successfully, False otherwise.
         """
         if not self._token or not self._chat_id:
-            logger.warning("Telegram not configured — skipping alert", extra={"message_preview": message[:60]})
+            logger.warning(
+                "Telegram not configured — skipping alert",
+                extra={"message_preview": message[:60]},
+            )
             return False
 
         full_message = f"{level} {message}"
@@ -96,9 +99,10 @@ class TelegramAlerter:
         if not self._token:
             return False
         try:
+            timeout = aiohttp.ClientTimeout(total=_SEND_TIMEOUT_S)
             async with aiohttp.ClientSession() as session:
                 url = f"{self._base_url}/getMe"
-                async with session.get(url, timeout=aiohttp.ClientTimeout(total=_SEND_TIMEOUT_S)) as resp:
+                async with session.get(url, timeout=timeout) as resp:
                     data = await resp.json()
                     return bool(data.get("ok"))
         except aiohttp.ClientError as exc:

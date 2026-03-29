@@ -14,9 +14,11 @@ Endpoints used:
 """
 
 import asyncio
+import contextlib
 import logging
 import time
 from dataclasses import dataclass, field
+from typing import Any
 
 import aiohttp
 
@@ -133,7 +135,10 @@ class PolymarketFeed:
         self._task = asyncio.create_task(self._poll_loop(), name="polymarket-poll")
         logger.info(
             "Polymarket polling started",
-            extra={"token_count": len(self._token_ids), "interval_ms": int(self._poll_interval_s * 1000)},
+            extra={
+                "token_count": len(self._token_ids),
+                "interval_ms": int(self._poll_interval_s * 1000),
+            },
         )
 
     async def stop(self) -> None:
@@ -141,10 +146,8 @@ class PolymarketFeed:
         self._running = False
         if self._task is not None and not self._task.done():
             self._task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
         logger.info("Polymarket polling stopped")
 
     def get_price(self, token_id: str) -> ContractPrice | None:
@@ -189,15 +192,23 @@ class PolymarketFeed:
         url = f"{self._base_url}/markets/{condition_id}"
         try:
             timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(url) as resp:
-                    if resp.status != 200:  # noqa: PLR2004
-                        logger.warning("Market fetch returned non-200", extra={"status": resp.status, "condition_id": condition_id})
-                        return None
-                    data = await resp.json()
-                    return self._parse_market_info(data)
+            async with (
+                aiohttp.ClientSession(timeout=timeout) as session,
+                session.get(url) as resp,
+            ):
+                if resp.status != 200:  # noqa: PLR2004
+                    logger.warning(
+                        "Market fetch returned non-200",
+                        extra={"status": resp.status, "condition_id": condition_id},
+                    )
+                    return None
+                data = await resp.json()
+                return self._parse_market_info(data)
         except aiohttp.ClientError as exc:
-            logger.error("Market info fetch failed", extra={"condition_id": condition_id, "error": str(exc)})
+            logger.error(
+                "Market info fetch failed",
+                extra={"condition_id": condition_id, "error": str(exc)},
+            )
             return None
 
     async def _poll_loop(self) -> None:
@@ -234,7 +245,10 @@ class PolymarketFeed:
                     await asyncio.sleep(2.0)
                     return
                 if resp.status != 200:  # noqa: PLR2004
-                    logger.warning("Polymarket book fetch non-200", extra={"status": resp.status, "token_id": token_id})
+                    logger.warning(
+                        "Polymarket book fetch non-200",
+                        extra={"status": resp.status, "token_id": token_id},
+                    )
                     return
                 data = await resp.json()
                 price = self._parse_book(token_id, data, fetch_start_ms)
@@ -247,7 +261,7 @@ class PolymarketFeed:
             )
 
     def _parse_book(
-        self, token_id: str, data: dict, fetched_at_ms: int
+        self, token_id: str, data: dict[str, Any], fetched_at_ms: int
     ) -> ContractPrice | None:
         """Parse a raw order book response into a ContractPrice.
 
@@ -260,8 +274,8 @@ class PolymarketFeed:
             ContractPrice if parsing succeeds, None otherwise.
         """
         try:
-            bids: list[dict] = data.get("bids", [])
-            asks: list[dict] = data.get("asks", [])
+            bids: list[dict[str, Any]] = data.get("bids", [])
+            asks: list[dict[str, Any]] = data.get("asks", [])
             best_bid = float(bids[0]["price"]) if bids else 0.0
             best_ask = float(asks[0]["price"]) if asks else 1.0
             mid_price = round((best_bid + best_ask) / 2, 8)
@@ -277,10 +291,13 @@ class PolymarketFeed:
                 resolution_time=existing.resolution_time if existing else "",
             )
         except (KeyError, IndexError, ValueError, TypeError) as exc:
-            logger.warning("Failed to parse Polymarket book", extra={"token_id": token_id, "error": str(exc)})
+            logger.warning(
+                "Failed to parse Polymarket book",
+                extra={"token_id": token_id, "error": str(exc)},
+            )
             return None
 
-    def _parse_market_info(self, data: dict) -> MarketInfo | None:
+    def _parse_market_info(self, data: dict[str, Any]) -> MarketInfo | None:
         """Parse raw market metadata into a MarketInfo.
 
         Args:

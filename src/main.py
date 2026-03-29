@@ -5,8 +5,6 @@ Initializes all connections, verifies health, then enters the main event loop.
 """
 
 import asyncio
-import os
-import sys
 
 
 async def main() -> None:

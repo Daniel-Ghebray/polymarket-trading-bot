@@ -217,7 +217,10 @@ class SignalEngine:
 
             time_to_res = self._minutes_to_resolution(spec.resolution_timestamp_ms, now_ms)
             if time_to_res < 0:
-                logger.debug("Contract past resolution, skipping", extra={"token_id": spec.token_id})
+                logger.debug(
+                    "Contract past resolution, skipping",
+                    extra={"token_id": spec.token_id},
+                )
                 continue
 
             try:
@@ -228,7 +231,10 @@ class SignalEngine:
                     volatility=self._volatility,
                 )
             except ValueError as exc:
-                logger.warning("True probability calculation failed", extra={"error": str(exc), "token_id": spec.token_id})
+                logger.warning(
+                    "True probability calculation failed",
+                    extra={"error": str(exc), "token_id": spec.token_id},
+                )
                 continue
 
             edge_size, direction, above_min, above_log = compute_edge(

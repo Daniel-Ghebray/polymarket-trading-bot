@@ -17,13 +17,15 @@ If logging fails, observations continue; data is buffered locally as backup.
 """
 
 import asyncio
+import contextlib
 import logging
-import os
 import time
 import uuid
-from collections.abc import Coroutine
 from datetime import UTC, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Coroutine
 
 from src.alerts.telegram import AlertLevel, TelegramAlerter
 from src.config.settings import Settings
@@ -42,8 +44,14 @@ _REDIS_STATUS = "edge_validator:status"
 _REDIS_HEARTBEAT_BINANCE = "heartbeat:binance"
 
 # Console format for detected edges
-_EDGE_FMT = "[{ts}] EDGE DETECTED | BTC: ${price:,.0f} | True: {true:.0%} | Market: {market:.0%} | Edge: {edge:.0%} | Dir: {direction} | Age: {age}ms"
-_BELOW_FMT = "[{ts}] edge below threshold | BTC: ${price:,.0f} | True: {true:.0%} | Market: {market:.0%} | Edge: {edge:.0%}"
+_EDGE_FMT = (
+    "[{ts}] EDGE DETECTED | BTC: ${price:,.0f} | True: {true:.0%} | "
+    "Market: {market:.0%} | Edge: {edge:.0%} | Dir: {direction} | Age: {age}ms"
+)
+_BELOW_FMT = (
+    "[{ts}] edge below threshold | BTC: ${price:,.0f} | "
+    "True: {true:.0%} | Market: {market:.0%} | Edge: {edge:.0%}"
+)
 
 # Insert SQL for edge_observations
 _INSERT_OBSERVATION = """
@@ -158,7 +166,10 @@ class EdgeValidator:
             await self._redis.set(_REDIS_SESSION_ID, self._session_id)
             await self._redis.set(_REDIS_STATUS, "running")
         except RedisUnavailableError as exc:
-            logger.warning("Redis unavailable at startup — continuing without it", extra={"error": str(exc)})
+            logger.warning(
+                "Redis unavailable at startup — continuing without it",
+                extra={"error": str(exc)},
+            )
 
     async def _connect_supabase(self) -> None:
         """Attempt Supabase connection; warn but continue if unavailable."""
@@ -168,7 +179,10 @@ class EdgeValidator:
         try:
             await self._supabase.connect()
         except SupabaseUnavailableError as exc:
-            logger.warning("Supabase unavailable at startup — observations will not be persisted", extra={"error": str(exc)})
+            logger.warning(
+                "Supabase unavailable at startup — observations will not be persisted",
+                extra={"error": str(exc)},
+            )
 
     async def _run_loops(self) -> None:
         """Launch Polymarket polling and Binance WebSocket concurrently."""
@@ -235,7 +249,8 @@ class EdgeValidator:
             signal: Computed edge signal.
             update: Original Binance price update (for receive timestamp).
         """
-        ts = datetime.fromtimestamp(update.received_at_ms / 1000, tz=UTC).strftime("%H:%M:%S.%f")[:-3]
+        dt = datetime.fromtimestamp(update.received_at_ms / 1000, tz=UTC)
+        ts = dt.strftime("%H:%M:%S.%f")[:-3]
         if signal.above_min_threshold:
             msg = _EDGE_FMT.format(
                 ts=ts,
@@ -361,17 +376,13 @@ class EdgeValidator:
         Args:
             exchange_timestamp_ms: Exchange timestamp of the latest message.
         """
-        try:
+        with contextlib.suppress(RedisUnavailableError):
             await self._redis.set(_REDIS_HEARTBEAT_BINANCE, str(exchange_timestamp_ms))
-        except RedisUnavailableError:
-            pass  # Heartbeat is non-critical; silence failures
 
     async def _increment_edge_counter(self) -> None:
         """Atomically increment today's edge counter in Redis."""
-        try:
+        with contextlib.suppress(RedisUnavailableError):
             await self._redis.increment(_REDIS_EDGES_TODAY)
-        except RedisUnavailableError:
-            pass  # Counter is non-critical; silence failures
 
     async def _shutdown(self) -> None:
         """Flush pending writes, send summary, and close all connections."""
@@ -381,16 +392,12 @@ class EdgeValidator:
 
         await self._send_session_summary(runtime_min)
 
-        try:
+        with contextlib.suppress(RedisUnavailableError):
             await self._redis.set(_REDIS_STATUS, "stopped")
             await self._redis.close()
-        except RedisUnavailableError:
-            pass
 
-        try:
+        with contextlib.suppress(SupabaseUnavailableError):
             await self._supabase.close()
-        except SupabaseUnavailableError:
-            pass
 
         logger.info(
             "Edge Validator stopped",
@@ -465,6 +472,9 @@ def build_contracts_from_env(settings: Settings) -> list[ContractSpec]:
                 )
             )
         except (ValueError, IndexError) as exc:
-            logger.error("Failed to parse TARGET_MARKETS entry", extra={"entry": entry, "error": str(exc)})
+            logger.error(
+                "Failed to parse TARGET_MARKETS entry",
+                extra={"entry": entry, "error": str(exc)},
+            )
 
     return specs

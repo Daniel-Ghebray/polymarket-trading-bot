@@ -137,13 +137,17 @@ class BinanceFeed:
                 await self._connect_and_stream()
                 # Clean exit — stream ended without error (e.g. stop() was called)
                 break
-            except (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError) as exc:
+            except (aiohttp.ClientError, TimeoutError, ConnectionError) as exc:
                 if not self._running:
                     break
                 attempt += 1
                 logger.warning(
                     "Binance WebSocket disconnected",
-                    extra={"attempt": attempt, "max": self._max_reconnect_attempts, "error": str(exc)},
+                    extra={
+                        "attempt": attempt,
+                        "max": self._max_reconnect_attempts,
+                        "error": str(exc),
+                    },
                 )
                 if attempt >= self._max_reconnect_attempts:
                     logger.error("Binance WebSocket max reconnect attempts exhausted")
@@ -169,18 +173,20 @@ class BinanceFeed:
 
         Raises:
             aiohttp.ClientError: On connection or protocol errors.
-            asyncio.TimeoutError: If heartbeat timeout is exceeded.
+            TimeoutError: If heartbeat timeout is exceeded.
         """
         logger.info("Connecting to Binance WebSocket", extra={"url": self._ws_url})
         timeout = aiohttp.ClientTimeout(total=None, sock_read=_WS_RECEIVE_TIMEOUT_S)
 
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.ws_connect(self._ws_url) as ws:
-                logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
-                self._last_message_at = time.monotonic()
+        async with (
+            aiohttp.ClientSession(timeout=timeout) as session,
+            session.ws_connect(self._ws_url) as ws,
+        ):
+            logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
+            self._last_message_at = time.monotonic()
 
-                async for update in self._iterate_messages(ws):
-                    await self._on_price_update(update)
+            async for update in self._iterate_messages(ws):
+                await self._on_price_update(update)
 
     async def _iterate_messages(
         self, ws: aiohttp.ClientWebSocketResponse
@@ -196,7 +202,7 @@ class BinanceFeed:
             BinancePriceUpdate for each valid trade message.
 
         Raises:
-            asyncio.TimeoutError: If no message arrives within heartbeat_timeout_s.
+            TimeoutError: If no message arrives within heartbeat_timeout_s.
             ConnectionError: If the server closes the connection.
         """
         while self._running:
@@ -205,12 +211,12 @@ class BinanceFeed:
                     ws.receive(),
                     timeout=_WS_RECEIVE_TIMEOUT_S,
                 )
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 elapsed = time.monotonic() - self._last_message_at
                 if elapsed > self._heartbeat_timeout_s:
-                    raise asyncio.TimeoutError(
+                    raise TimeoutError(
                         f"Binance heartbeat timeout: {elapsed:.1f}s since last message"
-                    )
+                    ) from None
                 continue  # No message yet but still within heartbeat window
 
             if msg.type == aiohttp.WSMsgType.TEXT:
@@ -222,7 +228,11 @@ class BinanceFeed:
             elif msg.type == aiohttp.WSMsgType.PING:
                 await ws.pong()
 
-            elif msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSED):
+            elif msg.type in {
+                aiohttp.WSMsgType.CLOSE,
+                aiohttp.WSMsgType.ERROR,
+                aiohttp.WSMsgType.CLOSED,
+            }:
                 raise ConnectionError(f"WebSocket closed: type={msg.type}")
 
     def _parse_trade_message(self, raw: str) -> BinancePriceUpdate | None:
@@ -257,5 +267,8 @@ class BinanceFeed:
                 received_at_ms=received_at_ms,
             )
         except (KeyError, ValueError, TypeError) as exc:
-            logger.warning("Failed to parse Binance message", extra={"error": str(exc), "raw_preview": raw[:100]})
+            logger.warning(
+                "Failed to parse Binance message",
+                extra={"error": str(exc), "raw_preview": raw[:100]},
+            )
             return None

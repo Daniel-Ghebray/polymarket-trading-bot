@@ -9,12 +9,13 @@ over TLS. Falls back gracefully — callers must handle RedisUnavailableError.
 """
 
 import logging
-from typing import Any
+from typing import Any, cast
 
 import redis.asyncio as aioredis
 from redis.asyncio import Redis
 from redis.exceptions import ConnectionError as RedisConnectionError
-from redis.exceptions import RedisError, TimeoutError as RedisTimeoutError
+from redis.exceptions import RedisError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 logger = logging.getLogger(__name__)
 
@@ -52,12 +53,12 @@ class RedisClient:
             RedisUnavailableError: If the connection cannot be established.
         """
         try:
-            self._client = aioredis.from_url(
+            self._client = cast("Redis", aioredis.from_url(  # type: ignore[no-untyped-call]
                 self._url,
                 decode_responses=True,
                 socket_connect_timeout=5,
                 socket_timeout=5,
-            )
+            ))
             await self._client.ping()
             logger.info("Redis connected")
         except (RedisConnectionError, RedisTimeoutError, RedisError) as exc:
@@ -84,7 +85,9 @@ class RedisClient:
             RedisUnavailableError: If connect() has not been called.
         """
         if self._client is None:
-            raise RedisUnavailableError("Redis client is not connected — call connect() first")
+            raise RedisUnavailableError(
+                "Redis client is not connected — call connect() first"
+            )
         return self._client
 
     async def ping(self) -> bool:
@@ -118,7 +121,9 @@ class RedisClient:
                 await client.set(key, value)
         except RedisError as exc:
             logger.error("Redis SET failed", extra={"key": key, "error": str(exc)})
-            raise RedisUnavailableError(f"Redis SET failed for key '{key}': {exc}") from exc
+            raise RedisUnavailableError(
+                f"Redis SET failed for key '{key}': {exc}"
+            ) from exc
 
     async def get(self, key: str) -> str | None:
         """Get a string value by key.
@@ -134,10 +139,13 @@ class RedisClient:
         """
         try:
             client = self._require_client()
-            return await client.get(key)  # type: ignore[return-value]
+            result = await client.get(key)
+            return cast("str | None", result)
         except RedisError as exc:
             logger.error("Redis GET failed", extra={"key": key, "error": str(exc)})
-            raise RedisUnavailableError(f"Redis GET failed for key '{key}': {exc}") from exc
+            raise RedisUnavailableError(
+                f"Redis GET failed for key '{key}': {exc}"
+            ) from exc
 
     async def delete(self, *keys: str) -> int:
         """Delete one or more keys.
@@ -153,7 +161,8 @@ class RedisClient:
         """
         try:
             client = self._require_client()
-            return await client.delete(*keys)  # type: ignore[return-value]
+            result = await client.delete(*keys)
+            return cast("int", result)
         except RedisError as exc:
             logger.error("Redis DELETE failed", extra={"keys": keys, "error": str(exc)})
             raise RedisUnavailableError(f"Redis DELETE failed: {exc}") from exc
@@ -174,10 +183,13 @@ class RedisClient:
         """
         try:
             client = self._require_client()
-            return await client.incr(key)  # type: ignore[return-value]
+            result = await client.incr(key)
+            return cast("int", result)
         except RedisError as exc:
             logger.error("Redis INCR failed", extra={"key": key, "error": str(exc)})
-            raise RedisUnavailableError(f"Redis INCR failed for key '{key}': {exc}") from exc
+            raise RedisUnavailableError(
+                f"Redis INCR failed for key '{key}': {exc}"
+            ) from exc
 
     async def expire(self, key: str, ttl_seconds: int) -> bool:
         """Set the TTL on an existing key.
@@ -197,7 +209,9 @@ class RedisClient:
             return bool(await client.expire(key, ttl_seconds))
         except RedisError as exc:
             logger.error("Redis EXPIRE failed", extra={"key": key, "error": str(exc)})
-            raise RedisUnavailableError(f"Redis EXPIRE failed for key '{key}': {exc}") from exc
+            raise RedisUnavailableError(
+                f"Redis EXPIRE failed for key '{key}': {exc}"
+            ) from exc
 
     async def hset(self, key: str, mapping: dict[str, Any]) -> int:
         """Set multiple hash fields at once.
@@ -214,10 +228,13 @@ class RedisClient:
         """
         try:
             client = self._require_client()
-            return await client.hset(key, mapping=mapping)  # type: ignore[return-value]
+            result = await client.hset(key, mapping=mapping)  # type: ignore[misc]
+            return cast("int", result)
         except RedisError as exc:
             logger.error("Redis HSET failed", extra={"key": key, "error": str(exc)})
-            raise RedisUnavailableError(f"Redis HSET failed for key '{key}': {exc}") from exc
+            raise RedisUnavailableError(
+                f"Redis HSET failed for key '{key}': {exc}"
+            ) from exc
 
     async def hgetall(self, key: str) -> dict[str, str]:
         """Get all fields and values from a hash.
@@ -233,7 +250,10 @@ class RedisClient:
         """
         try:
             client = self._require_client()
-            return await client.hgetall(key)  # type: ignore[return-value]
+            result = await client.hgetall(key)  # type: ignore[misc]
+            return cast("dict[str, str]", result)
         except RedisError as exc:
             logger.error("Redis HGETALL failed", extra={"key": key, "error": str(exc)})
-            raise RedisUnavailableError(f"Redis HGETALL failed for key '{key}': {exc}") from exc
+            raise RedisUnavailableError(
+                f"Redis HGETALL failed for key '{key}': {exc}"
+            ) from exc
