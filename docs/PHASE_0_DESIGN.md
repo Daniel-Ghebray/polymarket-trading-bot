@@ -10,7 +10,7 @@
 A latency arbitrage bot that detects and trades price lag between Polymarket prediction markets and Binance crypto prices.
 
 ### 2. Who is it for?
-A solo developer-trader running the bot with personal capital ($100–$500 initial). No team, no external users, no multi-tenancy.
+A solo developer-trader running the bot with personal capital ($300 starting). No team, no external users, no multi-tenancy.
 
 ### 3. What problem does it solve?
 When crypto prices move on Binance, Polymarket contract probabilities take 50–500ms to adjust. This creates a brief window where the true probability (derived from Binance price) diverges from the market probability (Polymarket contract price). The bot detects and trades this mispricing before the market corrects.
@@ -209,27 +209,31 @@ Day 15-21: Paper Trading Analysis
 
 ## Capital & Position Sizing Analysis
 
-### Starting capital: $100–$500
+### Starting capital: $300 (confirmed)
 
-| Capital | 2% Max/Trade | Min Viable Trade | Gas Budget (10%) |
-|---------|-------------|-----------------|-----------------|
-| $100    | $2.00       | Likely too small | $0.20           |
-| $200    | $4.00       | Marginal         | $0.40           |
-| $500    | $10.00      | Workable         | $1.00           |
+| Capital | 2% Max/Trade | Shares at $0.45 | Profit if Correct | Gas as % of Trade |
+|---------|-------------|-----------------|-------------------|-------------------|
+| $300    | $6.00       | ~13 shares      | ~$7.15            | < 0.2%            |
 
 ### Polygon gas reality
 - Typical Polygon transaction: $0.001–$0.01
-- At $200 capital and $4 max trade, gas is ~0.25% of trade — acceptable
-- At $100 capital and $2 max trade, gas is ~0.5% — still acceptable on Polygon
+- At $300 capital and $6 max trade, gas is < 0.2% of trade — completely negligible
+- Polygon's low gas costs are a key advantage at this capital level
 
-### Recommendation
-$200 minimum starting capital. $500 preferred. Below $200, the position sizes are so small that slippage on thin Polymarket markets could consume the entire edge.
+### Position sizing at $300
+- 2% hard cap = $6.00 per trade
+- Max total exposure (20%) = $60.00 across all open positions
+- Daily loss limit (-3%) = $9.00 → stop trading, require human review
+- At $0.45 contract price: ~13 shares per trade
+- If contract resolves YES ($1.00): profit = $7.15 per winning trade
+- Main risk at this size: slippage on thin markets — Edge Validator will measure this
 
-**Parameter adjustments for small capital:**
-- `STARTING_CAPITAL`: set to actual amount
-- `MAX_POSITION_PCT`: keep at 0.02 (2%)
-- `MIN_POSITION_USD`: add new parameter — $2.00 minimum (below this, skip the trade)
-- `GAS_PROFIT_MAX_PCT`: keep at 0.10 (10%) — Polygon gas is cheap enough
+**Parameter settings for $300 capital:**
+- `STARTING_CAPITAL`: 300
+- `MAX_POSITION_PCT`: 0.02 (2% = $6.00)
+- `MIN_POSITION_USD`: 2.00 (below this, skip the trade)
+- `GAS_PROFIT_MAX_PCT`: 0.10 (10%) — Polygon gas is cheap enough
+- Scale up capital if strategy proves profitable in paper trading
 
 ---
 
