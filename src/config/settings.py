@@ -6,6 +6,9 @@ application code — reference settings instead.
 See .env.example for the full list of environment variables.
 """
 
+from functools import lru_cache
+
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 
@@ -16,36 +19,43 @@ class Settings(BaseSettings):
     bot_mode: str = "paper"  # "paper" or "live"
 
     # === Database ===
-    database_url: str
-    redis_url: str
-    upstash_redis_rest_url: str = ""
-    upstash_redis_rest_token: str = ""
+    database_url: str = Field(default="", alias="DATABASE_URL")
+    redis_url: str = Field(default="", alias="REDIS_URL")
+    upstash_redis_rest_url: str = Field(default="", alias="UPSTASH_REDIS_REST_URL")
+    upstash_redis_rest_token: str = Field(default="", alias="UPSTASH_REDIS_REST_TOKEN")
 
     # === Telegram ===
-    telegram_bot_token: str
-    telegram_chat_id: str = ""
+    telegram_bot_token: str = Field(default="", alias="TELEGRAM_BOT_TOKEN")
+    telegram_chat_id: str = Field(default="", alias="TELEGRAM_CHAT_ID")
 
     # === Exchanges ===
-    binance_api_key: str = ""
-    binance_api_secret: str = ""
+    binance_api_key: str = Field(default="", alias="BINANCE_API_KEY")
+    binance_api_secret: str = Field(default="", alias="BINANCE_API_SECRET")
 
     # === Polymarket ===
-    polymarket_api_key: str = ""
-    polymarket_wallet_private_key: str = ""
+    polymarket_api_key: str = Field(default="", alias="POLYMARKET_API_KEY")
+    polymarket_wallet_private_key: str = Field(
+        default="", alias="POLYMARKET_WALLET_PRIVATE_KEY"
+    )
 
     # === Blockchain RPC ===
-    alchemy_rpc_url: str = ""
-    infura_rpc_url: str = ""
-    quicknode_rpc_url: str = ""
+    alchemy_rpc_url: str = Field(default="", alias="ALCHEMY_RPC_URL")
+    infura_rpc_url: str = Field(default="", alias="INFURA_RPC_URL")
+    quicknode_rpc_url: str = Field(default="", alias="QUICKNODE_RPC_URL")
 
-    # === Trading Parameters ===
-    starting_capital: float = 10000.0
-    min_edge_threshold: float = 0.05
-    max_signal_age_ms: int = 200
-    max_position_pct: float = 0.02
-    max_total_exposure_pct: float = 0.20
-    daily_loss_limit_pct: float = 0.03
-    max_slippage_pct: float = 0.005
+    # === Capital (mode-dependent) ===
+    starting_capital: float = 5000.0  # Paper: $5,000 / Live: $300
+    min_position_usd: float = 2.00  # Skip trades below $2 (gas cost protection)
+
+    # === Edge Detection ===
+    min_edge_threshold: float = 0.05  # 5% minimum edge to trade
+    max_signal_age_ms: int = 200  # Discard signals older than 200ms
+    max_slippage_pct: float = 0.005  # 0.5% max acceptable slippage
+
+    # === Position Sizing ===
+    max_position_pct: float = 0.02  # 2% of capital per trade
+    max_total_exposure_pct: float = 0.20  # 20% total capital in open positions
+    daily_loss_limit_pct: float = 0.03  # -3% daily loss → stop trading
 
     # === Circuit Breaker Thresholds ===
     cb_velocity_per_minute: int = 10
@@ -85,9 +95,33 @@ class Settings(BaseSettings):
     clock_sync_interval_minutes: int = 60
     clock_drift_alert_ms: int = 100
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    # === Edge Validator ===
+    edge_validator_mode: bool = True  # True = observe only, False = disabled
+    observation_log_threshold: float = 0.01  # Log edges above 1% for full data
+    edge_min_threshold: float = 0.03  # Highlight detected edges above 3%
+    polymarket_poll_interval_ms: int = 500  # Poll Polymarket every 500ms
+    target_symbols: list[str] = ["BTCUSDT"]  # Binance symbols to monitor
+    btc_volatility: float = 0.02  # Short-term BTC volatility estimate
+    daily_summary_hour_utc: int = 0  # When to send daily summary (UTC hour)
+    edge_validator_log_to_file: bool = True  # Backup logging to local file
+    polymarket_stale_price_alert_s: float = 5.0  # Alert if cache older than 5s
+    polymarket_stale_price_max_s: float = 10.0  # Drop price if older than 10s
+    binance_ws_url: str = "wss://stream.binance.com:9443/ws"  # Binance WS base
+    polymarket_clob_url: str = "https://clob.polymarket.com"  # Polymarket CLOB
+    target_markets: list[str] = []  # Polymarket market IDs to monitor
+
+    model_config = {
+        "env_file": ".env",
+        "env_file_encoding": "utf-8",
+        "populate_by_name": True,
+    }
 
 
+@lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Load and return settings. Cached after first call."""
+    """Load and return settings. Cached after first call.
+
+    Returns:
+        Settings: The application configuration singleton.
+    """
     return Settings()
