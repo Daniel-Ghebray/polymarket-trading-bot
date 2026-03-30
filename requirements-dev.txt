@@ -13,6 +13,7 @@ ruff==0.6.2
 
 # Type checking
 mypy==1.11.1
+asyncpg-stubs==0.29.1
 
 # Security scanning
 bandit==1.7.9
