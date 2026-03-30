@@ -3,10 +3,10 @@ aiohttp==3.9.5
 asyncio-mqtt==0.16.2
 
 # Polymarket
-py-clob-client==0.15.0
+py-clob-client==0.34.6
 
 # Blockchain
-web3==6.20.3
+web3==7.6.1
 
 # Database
 asyncpg==0.29.0
