@@ -1,9 +1,274 @@
 """Binance WebSocket price feed.
 
-Connects via WebSocket for real-time BTC/USDT price updates.
-Implements heartbeat monitoring and reconnection logic.
-This is on the CRITICAL PATH — no LLM calls.
+Connects to the Binance trade stream for real-time price updates.
+Implements heartbeat monitoring and reconnection with exponential backoff.
+
+This component is on the CRITICAL PATH — no LLM calls, minimal latency.
+
+Stream used: {symbol}@trade
+    e.g. wss://stream.binance.com:9443/ws/btcusdt@trade
+
+Each message delivers a trade price with the exchange's own timestamp,
+which is what the signal engine uses (never local clock for edge calcs).
 """
 
-# TODO: Phase 3 — implement Binance WebSocket feed
-# Spec: docs/specs/binance-feed.md (write before implementing)
+import asyncio
+import logging
+import time
+from collections.abc import AsyncIterator, Callable, Coroutine
+from typing import Any
+
+import aiohttp
+
+logger = logging.getLogger(__name__)
+
+# Reconnection backoff: 1s, 2s, 4s, 8s, 16s, then cap
+_BACKOFF_INITIAL_S = 1.0
+_BACKOFF_MULTIPLIER = 2.0
+_BACKOFF_MAX_S = 16.0
+
+# WebSocket heartbeat — if no message arrives within this window, reconnect
+_HEARTBEAT_TIMEOUT_S = 10.0
+
+# aiohttp WebSocket receive timeout — short so we can check heartbeat frequently
+_WS_RECEIVE_TIMEOUT_S = 5.0
+
+
+class BinancePriceUpdate:
+    """A single trade price event received from Binance WebSocket.
+
+    Attributes:
+        symbol: Trading pair symbol, e.g. "BTCUSDT".
+        price: Trade price as a float.
+        exchange_timestamp_ms: Exchange-side trade timestamp in milliseconds.
+        received_at_ms: Local timestamp when this message was received (ms).
+        receive_latency_ms: Difference between received_at_ms and exchange_timestamp_ms.
+    """
+
+    __slots__ = ("symbol", "price", "exchange_timestamp_ms", "received_at_ms", "receive_latency_ms")
+
+    def __init__(
+        self,
+        symbol: str,
+        price: float,
+        exchange_timestamp_ms: int,
+        received_at_ms: int,
+    ) -> None:
+        """Construct a price update.
+
+        Args:
+            symbol: Trading pair symbol.
+            price: Trade execution price.
+            exchange_timestamp_ms: Exchange timestamp in milliseconds.
+            received_at_ms: Local receive timestamp in milliseconds.
+        """
+        self.symbol = symbol
+        self.price = price
+        self.exchange_timestamp_ms = exchange_timestamp_ms
+        self.received_at_ms = received_at_ms
+        self.receive_latency_ms = received_at_ms - exchange_timestamp_ms
+
+
+# Callback type: receives a BinancePriceUpdate, returns an awaitable
+PriceCallback = Callable[[BinancePriceUpdate], Coroutine[Any, Any, None]]
+
+
+class BinanceFeed:
+    """Async Binance WebSocket feed with auto-reconnect.
+
+    Subscribes to the @trade stream for a given symbol. Calls
+    on_price_update for every valid trade message received.
+
+    Reconnects on disconnect with exponential backoff. Alerts the
+    caller via on_reconnect_failure after max_reconnect_attempts fails.
+
+    Example:
+        async def handle(update: BinancePriceUpdate) -> None:
+            print(update.price)
+
+        feed = BinanceFeed(
+            symbol="BTCUSDT",
+            on_price_update=handle,
+            ws_base_url="wss://stream.binance.com:9443/ws",
+        )
+        await feed.start()
+    """
+
+    def __init__(
+        self,
+        symbol: str,
+        on_price_update: PriceCallback,
+        ws_base_url: str = "wss://stream.binance.com:9443/ws",
+        max_reconnect_attempts: int = 10,
+        heartbeat_timeout_s: float = _HEARTBEAT_TIMEOUT_S,
+    ) -> None:
+        """Initialise the feed (does not connect yet).
+
+        Args:
+            symbol: Binance symbol to subscribe to, e.g. "BTCUSDT".
+            on_price_update: Async callback invoked for each price update.
+            ws_base_url: Binance WebSocket base URL.
+            max_reconnect_attempts: Max consecutive reconnect attempts before giving up.
+            heartbeat_timeout_s: Seconds without a message before reconnecting.
+        """
+        self._symbol = symbol.lower()
+        self._on_price_update = on_price_update
+        self._ws_url = f"{ws_base_url}/{self._symbol}@trade"
+        self._max_reconnect_attempts = max_reconnect_attempts
+        self._heartbeat_timeout_s = heartbeat_timeout_s
+        self._running = False
+        self._last_message_at: float = 0.0
+
+    async def start(self) -> None:
+        """Connect and begin streaming price updates.
+
+        Runs indefinitely until stop() is called or max reconnect
+        attempts are exhausted. Call from a long-running asyncio task.
+
+        Raises:
+            RuntimeError: If max reconnect attempts are exhausted.
+        """
+        self._running = True
+        attempt = 0
+        backoff = _BACKOFF_INITIAL_S
+
+        while self._running:
+            try:
+                await self._connect_and_stream()
+                # Clean exit — stream ended without error (e.g. stop() was called)
+                break
+            except (aiohttp.ClientError, TimeoutError, ConnectionError) as exc:
+                if not self._running:
+                    break
+                attempt += 1
+                logger.warning(
+                    "Binance WebSocket disconnected",
+                    extra={
+                        "attempt": attempt,
+                        "max": self._max_reconnect_attempts,
+                        "error": str(exc),
+                    },
+                )
+                if attempt >= self._max_reconnect_attempts:
+                    logger.error("Binance WebSocket max reconnect attempts exhausted")
+                    raise RuntimeError(
+                        f"Binance WebSocket failed after {attempt} attempts"
+                    ) from exc
+                logger.info("Reconnecting in %.1fs...", backoff)
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * _BACKOFF_MULTIPLIER, _BACKOFF_MAX_S)
+            else:
+                attempt = 0
+                backoff = _BACKOFF_INITIAL_S
+
+    def stop(self) -> None:
+        """Signal the feed to stop after the current message.
+
+        Non-blocking. The stream will exit on the next iteration.
+        """
+        self._running = False
+
+    async def _connect_and_stream(self) -> None:
+        """Open a WebSocket connection and process messages until disconnect.
+
+        Raises:
+            aiohttp.ClientError: On connection or protocol errors.
+            TimeoutError: If heartbeat timeout is exceeded.
+        """
+        logger.info("Connecting to Binance WebSocket", extra={"url": self._ws_url})
+        timeout = aiohttp.ClientTimeout(total=None, sock_read=_WS_RECEIVE_TIMEOUT_S)
+
+        async with (
+            aiohttp.ClientSession(timeout=timeout) as session,
+            session.ws_connect(self._ws_url) as ws,
+        ):
+            logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
+            self._last_message_at = time.monotonic()
+
+            async for update in self._iterate_messages(ws):
+                await self._on_price_update(update)
+
+    async def _iterate_messages(
+        self, ws: aiohttp.ClientWebSocketResponse
+    ) -> AsyncIterator[BinancePriceUpdate]:
+        """Yield parsed BinancePriceUpdate objects from the WebSocket.
+
+        Handles ping/pong frames transparently. Raises on heartbeat timeout.
+
+        Args:
+            ws: Active aiohttp WebSocket connection.
+
+        Yields:
+            BinancePriceUpdate for each valid trade message.
+
+        Raises:
+            TimeoutError: If no message arrives within heartbeat_timeout_s.
+            ConnectionError: If the server closes the connection.
+        """
+        while self._running:
+            try:
+                msg = await asyncio.wait_for(
+                    ws.receive(),
+                    timeout=_WS_RECEIVE_TIMEOUT_S,
+                )
+            except TimeoutError:
+                elapsed = time.monotonic() - self._last_message_at
+                if elapsed > self._heartbeat_timeout_s:
+                    raise TimeoutError(
+                        f"Binance heartbeat timeout: {elapsed:.1f}s since last message"
+                    ) from None
+                continue  # No message yet but still within heartbeat window
+
+            if msg.type == aiohttp.WSMsgType.TEXT:
+                self._last_message_at = time.monotonic()
+                update = self._parse_trade_message(msg.data)
+                if update is not None:
+                    yield update
+
+            elif msg.type == aiohttp.WSMsgType.PING:
+                await ws.pong()
+
+            elif msg.type in {
+                aiohttp.WSMsgType.CLOSE,
+                aiohttp.WSMsgType.ERROR,
+                aiohttp.WSMsgType.CLOSED,
+            }:
+                raise ConnectionError(f"WebSocket closed: type={msg.type}")
+
+    def _parse_trade_message(self, raw: str) -> BinancePriceUpdate | None:
+        """Parse a raw JSON trade message into a BinancePriceUpdate.
+
+        Expected Binance trade stream format:
+            {"e":"trade","s":"BTCUSDT","p":"89240.50","T":1711389781000,...}
+
+        Args:
+            raw: Raw JSON string from WebSocket.
+
+        Returns:
+            BinancePriceUpdate if the message is valid, None otherwise.
+        """
+        import json  # noqa: PLC0415 — local import keeps the hot path import-free
+
+        received_at_ms = int(time.time() * 1000)
+        try:
+            data = json.loads(raw)
+            if data.get("e") != "trade":
+                return None
+            price = float(data["p"])
+            exchange_ts = int(data["T"])
+            symbol = str(data["s"])
+            if price <= 0:
+                logger.warning("Received non-positive price from Binance", extra={"price": price})
+                return None
+            return BinancePriceUpdate(
+                symbol=symbol,
+                price=price,
+                exchange_timestamp_ms=exchange_ts,
+                received_at_ms=received_at_ms,
+            )
+        except (KeyError, ValueError, TypeError) as exc:
+            logger.warning(
+                "Failed to parse Binance message",
+                extra={"error": str(exc), "raw_preview": raw[:100]},
+            )
+            return None
