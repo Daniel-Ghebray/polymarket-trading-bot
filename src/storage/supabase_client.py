@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from typing import Any, cast
 
 import asyncpg
-from asyncpg import Connection, Pool, PostgresError
+from asyncpg import Connection, Pool, PostgresError, Record
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ class SupabaseClient:
                  postgresql://user:pass@host:port/db
         """
         self._dsn = dsn
-        self._pool: Pool | None = None
+        self._pool: Pool[Record] | None = None
 
     async def connect(self) -> None:
         """Create the asyncpg connection pool.
@@ -82,7 +82,7 @@ class SupabaseClient:
             self._pool = None
             logger.info("Supabase connection pool closed")
 
-    def _require_pool(self) -> Pool:
+    def _require_pool(self) -> Pool[Record]:
         """Return the active pool or raise.
 
         Returns:
@@ -111,8 +111,8 @@ class SupabaseClient:
         try:
             pool = self._require_pool()
             async with pool.acquire() as raw_conn:
-                conn = cast("Connection", raw_conn)
-                return cast("str", await conn.execute(query, *args))
+                conn = cast("Connection[Record]", raw_conn)
+                return await conn.execute(query, *args)
         except PostgresError as exc:
             logger.error(
                 "Supabase execute failed",
@@ -136,7 +136,7 @@ class SupabaseClient:
         try:
             pool = self._require_pool()
             async with pool.acquire() as raw_conn:
-                conn = cast("Connection", raw_conn)
+                conn = cast("Connection[Record]", raw_conn)
                 row = await conn.fetchrow(query, *args)
                 return dict(row) if row is not None else None
         except PostgresError as exc:
@@ -162,7 +162,7 @@ class SupabaseClient:
         try:
             pool = self._require_pool()
             async with pool.acquire() as raw_conn:
-                conn = cast("Connection", raw_conn)
+                conn = cast("Connection[Record]", raw_conn)
                 rows = await conn.fetch(query, *args)
                 return [dict(row) for row in rows]
         except PostgresError as exc:
@@ -188,7 +188,7 @@ class SupabaseClient:
         try:
             pool = self._require_pool()
             async with pool.acquire() as raw_conn:
-                conn = cast("Connection", raw_conn)
+                conn = cast("Connection[Record]", raw_conn)
                 async with conn.transaction():
                     await conn.executemany(query, args_list)
         except PostgresError as exc:
