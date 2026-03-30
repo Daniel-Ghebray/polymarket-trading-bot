@@ -303,27 +303,27 @@ class EdgeValidator:
             await self._supabase.execute(
                 _INSERT_OBSERVATION,
                 datetime.fromtimestamp(now_ms / 1000, tz=UTC),  # $1 timestamp
-                observation_id,                                   # $2
-                self._session_id,                                 # $3
-                signal.market_id,                                 # $4
-                spec.market_question,                             # $5
-                spec.resolution_time_iso or None,                 # $6
-                round(time_to_res, 2),                            # $7
-                signal.binance_price,                             # $8
-                signal.binance_timestamp_ms,                      # $9
-                update.received_at_ms,                            # $10
-                cached.best_bid,                                  # $11
-                cached.best_ask,                                  # $12
-                cached.mid_price,                                 # $13
-                cached.fetched_at_ms,                             # $14
-                signal.true_prob,                                 # $15
-                signal.market_prob,                               # $16
-                signal.edge_size,                                 # $17
-                signal.edge_direction,                            # $18
-                signal.above_min_threshold,                       # $19
-                update.receive_latency_ms,                        # $20
-                poly_latency_ms,                                  # $21
-                signal.total_latency_ms,                          # $22
+                observation_id,  # $2
+                self._session_id,  # $3
+                signal.market_id,  # $4
+                spec.market_question,  # $5
+                spec.resolution_time_iso or None,  # $6
+                round(time_to_res, 2),  # $7
+                signal.binance_price,  # $8
+                signal.binance_timestamp_ms,  # $9
+                update.received_at_ms,  # $10
+                cached.best_bid,  # $11
+                cached.best_ask,  # $12
+                cached.mid_price,  # $13
+                cached.fetched_at_ms,  # $14
+                signal.true_prob,  # $15
+                signal.market_prob,  # $16
+                signal.edge_size,  # $17
+                signal.edge_direction,  # $18
+                signal.above_min_threshold,  # $19
+                update.receive_latency_ms,  # $20
+                poly_latency_ms,  # $21
+                signal.total_latency_ms,  # $22
             )
         except SupabaseUnavailableError as exc:
             logger.error(

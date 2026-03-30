@@ -34,9 +34,7 @@ class Settings(BaseSettings):
 
     # === Polymarket ===
     polymarket_api_key: str = Field(default="", alias="POLYMARKET_API_KEY")
-    polymarket_wallet_private_key: str = Field(
-        default="", alias="POLYMARKET_WALLET_PRIVATE_KEY"
-    )
+    polymarket_wallet_private_key: str = Field(default="", alias="POLYMARKET_WALLET_PRIVATE_KEY")
 
     # === Blockchain RPC ===
     alchemy_rpc_url: str = Field(default="", alias="ALCHEMY_RPC_URL")

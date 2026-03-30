@@ -70,9 +70,7 @@ class SupabaseClient:
             )
         except (PostgresError, OSError) as exc:
             logger.error("Supabase connection failed", extra={"error": str(exc)})
-            raise SupabaseUnavailableError(
-                f"Cannot connect to Supabase: {exc}"
-            ) from exc
+            raise SupabaseUnavailableError(f"Cannot connect to Supabase: {exc}") from exc
 
     async def close(self) -> None:
         """Close all pool connections.
@@ -94,9 +92,7 @@ class SupabaseClient:
             SupabaseUnavailableError: If connect() has not been called.
         """
         if self._pool is None:
-            raise SupabaseUnavailableError(
-                "Supabase pool not initialised — call connect() first"
-            )
+            raise SupabaseUnavailableError("Supabase pool not initialised — call connect() first")
         return self._pool
 
     async def execute(self, query: str, *args: Any) -> str:
@@ -122,9 +118,7 @@ class SupabaseClient:
                 "Supabase execute failed",
                 extra={"query_preview": query[:80], "error": str(exc)},
             )
-            raise SupabaseUnavailableError(
-                f"Supabase execute failed: {exc}"
-            ) from exc
+            raise SupabaseUnavailableError(f"Supabase execute failed: {exc}") from exc
 
     async def fetch_one(self, query: str, *args: Any) -> dict[str, Any] | None:
         """Fetch a single row as a dictionary.
@@ -150,9 +144,7 @@ class SupabaseClient:
                 "Supabase fetch_one failed",
                 extra={"query_preview": query[:80], "error": str(exc)},
             )
-            raise SupabaseUnavailableError(
-                f"Supabase fetch_one failed: {exc}"
-            ) from exc
+            raise SupabaseUnavailableError(f"Supabase fetch_one failed: {exc}") from exc
 
     async def fetch_many(self, query: str, *args: Any) -> list[dict[str, Any]]:
         """Fetch multiple rows as a list of dictionaries.
@@ -178,13 +170,9 @@ class SupabaseClient:
                 "Supabase fetch_many failed",
                 extra={"query_preview": query[:80], "error": str(exc)},
             )
-            raise SupabaseUnavailableError(
-                f"Supabase fetch_many failed: {exc}"
-            ) from exc
+            raise SupabaseUnavailableError(f"Supabase fetch_many failed: {exc}") from exc
 
-    async def execute_many(
-        self, query: str, args_list: Sequence[Sequence[Any]]
-    ) -> None:
+    async def execute_many(self, query: str, args_list: Sequence[Sequence[Any]]) -> None:
         """Execute a statement for each set of parameters (bulk insert).
 
         Uses a single connection for efficiency. Wraps the batch in a
@@ -212,9 +200,7 @@ class SupabaseClient:
                     "error": str(exc),
                 },
             )
-            raise SupabaseUnavailableError(
-                f"Supabase execute_many failed: {exc}"
-            ) from exc
+            raise SupabaseUnavailableError(f"Supabase execute_many failed: {exc}") from exc
 
     async def table_exists(self, table_name: str) -> bool:
         """Check if a table exists in the public schema.
