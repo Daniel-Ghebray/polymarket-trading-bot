@@ -1,18 +1,21 @@
-"""Gamma API market discovery — auto-discover active BTC price contracts.
+"""Deterministic slug-based discovery for Polymarket BTC Up/Down markets.
 
-Queries https://gamma-api.polymarket.com/markets to find binary
-"Will BTC be above $X?" contracts that resolve within a short window
-(5 min, 15 min, 1 hour, 4 hour).
+Polymarket publishes rolling binary markets for BTC price direction:
+    - 5-minute:  slug = "btc-updown-5m-{window_ts}"  (window_ts % 300 == 0)
+    - 15-minute: slug = "btc-updown-15m-{window_ts}" (window_ts % 900 == 0)
 
-Used at startup when TARGET_MARKETS is not set in the environment.
-All errors are logged and return empty lists — discovery failures never
-crash the validator.
+Slugs are fully deterministic: floor(time.time() / period_seconds) * period_seconds.
+No keyword search needed — the slug is computed and queried directly.
+
+Resolution is via Chainlink Data Streams: UP wins if the on-chain BTC/USD
+price at end-of-period >= start-of-period price. The strike_price stored in
+ContractSpec is the Binance BTC/USDT spot price at discovery time — a close
+proxy for the Chainlink opening price.
 """
 
+import asyncio
 import logging
-import re
 import time
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -22,308 +25,251 @@ from src.core.signal_engine import ContractSpec
 
 logger = logging.getLogger(__name__)
 
-_REQUEST_TIMEOUT_S = 10.0
-_MARKETS_LIMIT = 100
+# Period lengths in seconds
+_PERIOD_5M_S = 300
+_PERIOD_15M_S = 900
+_PERIODS: dict[str, int] = {"5m": _PERIOD_5M_S, "15m": _PERIOD_15M_S}
 
-# BTC price market detection
-_BTC_KEYWORDS = ("btc", "bitcoin")
-_PRICE_KEYWORDS = ("above", "over", "exceed", "higher than", "reach", "hit")
-_STRIKE_RE = re.compile(r"\$\s*([\d,]+(?:\.\d+)?)")
+# API settings
+_GAMMA_TIMEOUT_S = 8.0
+_BINANCE_TIMEOUT_S = 5.0
+_BINANCE_TICKER_URL = "https://api.binance.com/api/v3/ticker/price"
 
-# Resolution window bounds
-_MIN_TTR_MINUTES = 5.0  # Never trade markets resolving in under 5 min
-_MAX_TTR_MINUTES = 240.0  # 4 hours
+# Exported for EdgeValidator rotation loop timing
+ROTATION_BUFFER_S: float = 3.0
 
 
-@dataclass(frozen=True)
-class DiscoveredMarket:
-    """Parsed market data from the Gamma API, pre-validated.
+def compute_window_ts(period_seconds: int) -> int:
+    """Return the start Unix timestamp of the current period window.
 
-    Attributes:
-        condition_id: Polymarket market condition ID.
-        question: Human-readable market question.
-        end_date_iso: ISO-8601 resolution datetime string.
-        yes_token_id: YES outcome token ID (used for price polling).
-        strike_price: Extracted USD strike price from the question.
-        time_to_resolution_minutes: Minutes until market resolves.
-        liquidity_usd: Total market liquidity in USD.
+    Args:
+        period_seconds: Period length in seconds (e.g. 300 for 5m).
+
+    Returns:
+        Unix timestamp (seconds) of the current period's start.
     """
+    return int(time.time() // period_seconds) * period_seconds
 
-    condition_id: str
-    question: str
-    end_date_iso: str
-    yes_token_id: str
-    strike_price: float
-    time_to_resolution_minutes: float
-    liquidity_usd: float
+
+def seconds_until_next_5m_boundary() -> float:
+    """Return seconds until the next 5-minute window boundary.
+
+    Returns:
+        Seconds between now and the next 5m boundary (0.0 – 300.0).
+    """
+    now = time.time()
+    next_boundary = (int(now // _PERIOD_5M_S) + 1) * _PERIOD_5M_S
+    return next_boundary - now
 
 
 async def discover_btc_contracts(
     gamma_base_url: str = "https://gamma-api.polymarket.com",
-    max_resolution_hours: float = 4.0,
-    min_liquidity_usd: float = 100.0,
 ) -> list[ContractSpec]:
-    """Query the Gamma API and return active BTC price contracts.
+    """Discover active BTC Up/Down contracts for 5m and 15m periods.
 
-    Filters for markets that are:
-    - Active and not closed
-    - BTC price-directional ("Will BTC be above $X?")
-    - Resolving within max_resolution_hours (and at least 5 minutes away)
-    - Above the min_liquidity_usd threshold
+    Computes deterministic slugs from the wall clock, queries the Gamma
+    API events endpoint, and returns UP-side ContractSpecs. Falls back to
+    the previous window if the current one is not yet indexed.
 
-    Args:
-        gamma_base_url: Gamma API base URL.
-        max_resolution_hours: Upper bound on time-to-resolution in hours.
-        min_liquidity_usd: Minimum market liquidity required.
-
-    Returns:
-        ContractSpec list sorted by time-to-resolution (shortest first).
-        Empty list if discovery fails or no matching markets found.
-    """
-    raw_markets = await _fetch_active_markets(gamma_base_url)
-    if not raw_markets:
-        logger.warning("Gamma API returned no markets — cannot auto-discover contracts")
-        return []
-
-    now_ms = int(time.time() * 1000)
-    max_minutes = max_resolution_hours * 60.0
-
-    discovered: list[DiscoveredMarket] = []
-    for raw in raw_markets:
-        market = _parse_market(raw, now_ms, max_minutes, min_liquidity_usd)
-        if market is not None:
-            discovered.append(market)
-
-    if not discovered:
-        logger.warning(
-            "No BTC price contracts found matching discovery filters",
-            extra={
-                "markets_checked": len(raw_markets),
-                "max_resolution_hours": max_resolution_hours,
-                "min_liquidity_usd": min_liquidity_usd,
-            },
-        )
-        return []
-
-    discovered.sort(key=lambda m: m.time_to_resolution_minutes)
-    logger.info("Auto-discovered BTC contracts", extra={"count": len(discovered)})
-    for m in discovered:
-        logger.info(
-            "  %s | strike=$%.0f | T-%.0fmin | liquidity=$%.0f",
-            m.question[:70],
-            m.strike_price,
-            m.time_to_resolution_minutes,
-            m.liquidity_usd,
-        )
-    return [_to_contract_spec(m) for m in discovered]
-
-
-async def _fetch_active_markets(gamma_base_url: str) -> list[dict[str, Any]]:
-    """Fetch active, non-closed markets from the Gamma API.
+    The strike_price on each ContractSpec is the Binance BTC/USDT spot
+    price at discovery time — used as the Chainlink opening price proxy.
 
     Args:
         gamma_base_url: Gamma API base URL.
 
     Returns:
-        List of raw market dicts, or empty list on any error.
+        List of ContractSpec objects, 5m first. Empty list on failure.
     """
-    url = f"{gamma_base_url.rstrip('/')}/markets"
-    params = {"active": "true", "closed": "false", "limit": str(_MARKETS_LIMIT)}
-    try:
-        timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S)
-        async with (
-            aiohttp.ClientSession(timeout=timeout) as session,
-            session.get(url, params=params) as resp,
-        ):
-            if resp.status != 200:  # noqa: PLR2004
-                logger.error(
-                    "Gamma API returned non-200",
-                    extra={"status": resp.status, "url": url},
-                )
-                return []
-            data: Any = await resp.json()
-            if isinstance(data, list):
-                return data
-            if isinstance(data, dict) and "data" in data:
-                return list(data["data"])
-            logger.warning(
-                "Unexpected Gamma API response shape",
-                extra={"type": type(data).__name__},
+    async with aiohttp.ClientSession() as session:
+        strike = await _fetch_btc_price(session) or 0.0
+        results = await asyncio.gather(
+            *[
+                _discover_period(label, period_s, strike, gamma_base_url, session)
+                for label, period_s in _PERIODS.items()
+            ]
+        )
+        contracts = [spec for spec in results if spec is not None]
+
+    if not contracts:
+        logger.warning("No BTC Up/Down contracts discovered from Gamma API")
+    else:
+        logger.info("Discovered %d BTC Up/Down contract(s)", len(contracts))
+    return contracts
+
+
+async def _discover_period(
+    label: str,
+    period_s: int,
+    strike: float,
+    gamma_base_url: str,
+    session: aiohttp.ClientSession,
+) -> ContractSpec | None:
+    """Discover the active contract for one timeframe (5m or 15m).
+
+    Tries the current window timestamp, then the previous window as a
+    fallback for the first few seconds after a new period starts.
+
+    Args:
+        label: Period label, e.g. "5m" or "15m".
+        period_s: Period length in seconds.
+        strike: BTC price at discovery time (opening price proxy).
+        gamma_base_url: Gamma API base URL.
+        session: Shared aiohttp session.
+
+    Returns:
+        ContractSpec for the UP token, or None if not found.
+    """
+    current_ts = compute_window_ts(period_s)
+    for window_ts in (current_ts, current_ts - period_s):
+        slug = f"btc-updown-{label}-{window_ts}"
+        spec = await _fetch_contract_for_slug(slug, gamma_base_url, session, strike)
+        if spec is not None:
+            is_prev = window_ts != current_ts
+            logger.info(
+                "Discovered %s contract | slug=%s | prev=%s | strike=$%.0f",
+                label,
+                slug,
+                is_prev,
+                strike,
             )
-            return []
-    except (aiohttp.ClientError, TimeoutError) as exc:
-        logger.error("Gamma API fetch failed", extra={"error": str(exc)})
-        return []
+            return spec
+
+    logger.warning("No active %s contract found (current and previous window tried)", label)
+    return None
 
 
-def _parse_market(
-    raw: dict[str, Any],
-    now_ms: int,
-    max_resolution_minutes: float,
-    min_liquidity_usd: float,
-) -> DiscoveredMarket | None:
-    """Validate and parse one Gamma API market dict.
+async def _fetch_contract_for_slug(
+    slug: str,
+    gamma_base_url: str,
+    session: aiohttp.ClientSession,
+    strike: float,
+) -> ContractSpec | None:
+    """Query Gamma API for a slug and return a ContractSpec.
 
-    Returns None if the market fails any filter (wrong type, bad TTR,
-    low liquidity, unparseable strike price, or missing token ID).
+    Tries /events?slug={slug} first (preferred), then /markets?slug={slug}
+    as a fallback in case the event is not indexed.
 
     Args:
-        raw: Raw market dict from the Gamma API.
-        now_ms: Current time in milliseconds.
-        max_resolution_minutes: Upper bound on time-to-resolution.
-        min_liquidity_usd: Minimum liquidity required.
+        slug: Full market slug, e.g. "btc-updown-5m-1234567800".
+        gamma_base_url: Gamma API base URL.
+        session: Shared aiohttp session.
+        strike: BTC opening price to assign to the returned spec.
 
     Returns:
-        DiscoveredMarket on success, None on any filter failure.
+        ContractSpec for the UP token, or None on miss or error.
+    """
+    base = gamma_base_url.rstrip("/")
+    timeout = aiohttp.ClientTimeout(total=_GAMMA_TIMEOUT_S)
+    for endpoint, is_event in (("/events", True), ("/markets", False)):
+        url = f"{base}{endpoint}"
+        try:
+            async with session.get(url, params={"slug": slug}, timeout=timeout) as resp:
+                if resp.status != 200:  # noqa: PLR2004
+                    continue
+                data: Any = await resp.json()
+                spec = _parse_response(data, slug, strike, is_event=is_event)
+                if spec is not None:
+                    return spec
+        except (aiohttp.ClientError, TimeoutError) as exc:
+            logger.debug("Gamma %s query failed for %s: %s", endpoint, slug, exc)
+    return None
+
+
+def _parse_response(
+    data: Any,
+    slug: str,
+    strike: float,
+    *,
+    is_event: bool,
+) -> ContractSpec | None:
+    """Parse a Gamma API response into a ContractSpec.
+
+    Handles both /events (event → markets[]) and /markets (direct market)
+    response shapes.
+
+    Args:
+        data: Parsed JSON from the Gamma API (list or dict).
+        slug: The queried slug (used as question fallback and for logging).
+        strike: BTC opening price to assign to the spec.
+        is_event: True if data came from /events (has nested markets array).
+
+    Returns:
+        ContractSpec on success, None on any parsing failure.
     """
     try:
-        question = str(raw.get("question", ""))
-        if not _is_btc_price_market(question):
+        items: list[Any] = data if isinstance(data, list) else [data]
+        if not items:
+            return None
+        item = items[0]
+        market = (item.get("markets") or [item])[0] if is_event else item
+
+        clob_ids: list[Any] = market.get("clobTokenIds") or []
+        if not clob_ids:
             return None
 
-        end_date_iso = str(raw.get("endDateIso") or raw.get("endDate") or "")
-        if not end_date_iso:
-            return None
-
-        ttr = _time_to_resolution_minutes(end_date_iso, now_ms)
-        if ttr is None or ttr < _MIN_TTR_MINUTES or ttr > max_resolution_minutes:
-            return None
-
-        liquidity = float(raw.get("liquidity") or raw.get("liquidityNum") or 0.0)
-        if liquidity < min_liquidity_usd:
-            return None
-
-        strike = _parse_strike_price(question)
-        if strike is None or strike <= 0.0:
-            return None
-
-        yes_token_id = _extract_yes_token_id(raw)
-        if not yes_token_id:
-            return None
-
-        condition_id = str(raw.get("conditionId") or raw.get("id") or "")
-        if not condition_id:
-            return None
-
-        return DiscoveredMarket(
-            condition_id=condition_id,
-            question=question,
-            end_date_iso=end_date_iso,
-            yes_token_id=yes_token_id,
-            strike_price=strike,
-            time_to_resolution_minutes=ttr,
-            liquidity_usd=liquidity,
+        up_token_id = str(clob_ids[0])
+        condition_id = str(market.get("conditionId") or market.get("id") or "")
+        question = str(market.get("question") or item.get("title") or slug)
+        end_date_iso = str(
+            market.get("endDate") or market.get("endDateIso") or item.get("endDate") or ""
         )
-    except (KeyError, TypeError, ValueError) as exc:
-        logger.debug("Failed to parse Gamma market entry", extra={"error": str(exc)})
+
+        if not condition_id or not end_date_iso:
+            return None
+        end_dt = _parse_iso(end_date_iso)
+        if end_dt is None:
+            return None
+
+        return ContractSpec(
+            token_id=up_token_id,
+            market_id=condition_id,
+            market_question=question,
+            strike_price=strike,
+            resolution_time_iso=end_date_iso,
+            resolution_timestamp_ms=int(end_dt.timestamp() * 1000),
+        )
+    except (KeyError, IndexError, TypeError) as exc:
+        logger.debug("Failed to parse Gamma response for slug=%s: %s", slug, exc)
         return None
 
 
-def _is_btc_price_market(question: str) -> bool:
-    """Return True if the question describes a BTC price-directional market.
+def _parse_iso(iso_str: str) -> datetime | None:
+    """Parse an ISO-8601 datetime string to a timezone-aware datetime.
 
     Args:
-        question: Market question string.
+        iso_str: ISO-8601 string, optionally ending with "Z".
 
     Returns:
-        True if both a BTC keyword and a price-direction keyword are present.
-    """
-    lower = question.lower()
-    has_btc = any(kw in lower for kw in _BTC_KEYWORDS)
-    has_price_direction = any(kw in lower for kw in _PRICE_KEYWORDS) or "$" in lower
-    return has_btc and has_price_direction
-
-
-def _parse_strike_price(question: str) -> float | None:
-    """Extract the USD dollar strike price from a market question.
-
-    Handles "$90,000", "$90000", "$90,500.50".
-
-    Args:
-        question: Market question string.
-
-    Returns:
-        Strike price as float, or None if no dollar amount found.
-    """
-    match = _STRIKE_RE.search(question)
-    if match is None:
-        return None
-    try:
-        return float(match.group(1).replace(",", ""))
-    except ValueError:
-        return None
-
-
-def _time_to_resolution_minutes(end_date_iso: str, now_ms: int) -> float | None:
-    """Calculate minutes from now until market resolution.
-
-    Args:
-        end_date_iso: ISO-8601 resolution datetime string.
-        now_ms: Current time in milliseconds.
-
-    Returns:
-        Minutes until resolution, or None if the date cannot be parsed.
+        Timezone-aware datetime, or None if parsing fails.
     """
     try:
-        end_dt = datetime.fromisoformat(end_date_iso.replace("Z", "+00:00"))
-        if end_dt.tzinfo is None:
-            end_dt = end_dt.replace(tzinfo=UTC)
-        end_ms = end_dt.timestamp() * 1000
-        return (end_ms - now_ms) / 60_000.0
-    except (ValueError, OSError):
+        dt = datetime.fromisoformat(iso_str.replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+    except (ValueError, AttributeError):
         return None
 
 
-def _extract_yes_token_id(raw: dict[str, Any]) -> str:
-    """Extract the YES outcome token ID from a Gamma API market dict.
+async def _fetch_btc_price(session: aiohttp.ClientSession) -> float | None:
+    """Fetch the current BTC/USDT spot price from Binance REST.
 
-    Checks ``tokens`` (list of dicts with ``outcome`` field) first,
-    then falls back to ``clobTokenIds`` (list of [yes_id, no_id]).
-
-    Args:
-        raw: Raw market dict from the Gamma API.
-
-    Returns:
-        YES token ID string, or empty string if not found.
-    """
-    tokens: list[Any] = raw.get("tokens") or []
-    for token in tokens:
-        if not isinstance(token, dict):
-            continue
-        outcome = str(token.get("outcome", "")).lower()
-        token_id = str(token.get("tokenId") or token.get("token_id") or "")
-        if outcome in ("yes", "1") and token_id:
-            return token_id
-
-    # Fallback: clobTokenIds is ordered [yes_token_id, no_token_id]
-    clob_ids: list[Any] = raw.get("clobTokenIds") or []
-    if clob_ids and isinstance(clob_ids[0], str):
-        return str(clob_ids[0])
-
-    # Last resort: first entry in tokens list
-    if tokens and isinstance(tokens[0], dict):
-        return str(tokens[0].get("tokenId") or tokens[0].get("token_id") or "")
-    return ""
-
-
-def _to_contract_spec(market: DiscoveredMarket) -> ContractSpec:
-    """Convert a DiscoveredMarket into a ContractSpec.
+    Used to initialise strike_price on newly discovered contracts.
 
     Args:
-        market: Validated market data from the Gamma API.
+        session: Shared aiohttp session.
 
     Returns:
-        ContractSpec ready to pass to the SignalEngine and EdgeValidator.
+        BTC price as float, or None on any error.
     """
-    end_dt = datetime.fromisoformat(market.end_date_iso.replace("Z", "+00:00"))
-    if end_dt.tzinfo is None:
-        end_dt = end_dt.replace(tzinfo=UTC)
-    resolution_ms = int(end_dt.timestamp() * 1000)
-    return ContractSpec(
-        token_id=market.yes_token_id,
-        market_id=market.condition_id,
-        market_question=market.question,
-        strike_price=market.strike_price,
-        resolution_time_iso=market.end_date_iso,
-        resolution_timestamp_ms=resolution_ms,
-    )
+    timeout = aiohttp.ClientTimeout(total=_BINANCE_TIMEOUT_S)
+    try:
+        async with session.get(
+            _BINANCE_TICKER_URL,
+            params={"symbol": "BTCUSDT"},
+            timeout=timeout,
+        ) as resp:
+            if resp.status == 200:  # noqa: PLR2004
+                payload = await resp.json()
+                return float(payload["price"])
+    except (aiohttp.ClientError, TimeoutError, KeyError, ValueError) as exc:
+        logger.warning("Binance REST price fetch failed: %s", exc)
+    return None

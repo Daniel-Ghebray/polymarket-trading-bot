@@ -180,6 +180,25 @@ class PolymarketFeed:
         """
         return dict(self._cache)
 
+    def update_token_ids(self, new_ids: list[str]) -> None:
+        """Replace the list of monitored token IDs.
+
+        Safe to call while the polling loop is running — asyncio is
+        single-threaded so there is no data race. Cache entries for
+        tokens no longer in new_ids are evicted immediately.
+
+        Args:
+            new_ids: Replacement list of Polymarket outcome token IDs.
+        """
+        removed = set(self._token_ids) - set(new_ids)
+        self._token_ids = list(new_ids)
+        for token_id in removed:
+            self._cache.pop(token_id, None)
+        logger.info(
+            "Polymarket token list updated",
+            extra={"new_count": len(new_ids), "evicted": len(removed)},
+        )
+
     async def fetch_market_info(self, condition_id: str) -> MarketInfo | None:
         """Fetch metadata for a market by its condition ID.
 

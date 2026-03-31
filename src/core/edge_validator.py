@@ -31,6 +31,11 @@ from src.alerts.telegram import AlertLevel, TelegramAlerter
 from src.config.settings import Settings
 from src.core.signal_engine import ContractSpec, EdgeSignal, SignalEngine
 from src.exchanges.binance import BinanceFeed, BinancePriceUpdate
+from src.exchanges.market_discovery import (
+    ROTATION_BUFFER_S,
+    discover_btc_contracts,
+    seconds_until_next_5m_boundary,
+)
 from src.exchanges.polymarket import ContractPrice, PolymarketFeed
 from src.storage.redis_client import RedisClient, RedisUnavailableError
 from src.storage.supabase_client import SupabaseClient, SupabaseUnavailableError
@@ -185,12 +190,54 @@ class EdgeValidator:
             )
 
     async def _run_loops(self) -> None:
-        """Launch Polymarket polling and Binance WebSocket concurrently."""
+        """Launch Polymarket polling, Binance WebSocket, and rotation task."""
         await self._poly_feed.start()
+        rotation_task = asyncio.create_task(self._rotation_loop(), name="contract-rotation")
         try:
             await self._binance_feed.start()
         finally:
+            rotation_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await rotation_task
             await self._poly_feed.stop()
+
+    async def _rotation_loop(self) -> None:
+        """Re-discover contracts at each 5-minute window boundary.
+
+        Sleeps until the next 5m boundary plus a small buffer (to allow
+        the Gamma API time to index the new market), then re-discovers and
+        hot-swaps contracts without restarting any feed.
+        """
+        while True:
+            sleep_s = seconds_until_next_5m_boundary() + ROTATION_BUFFER_S
+            logger.debug("Next contract rotation in %.0fs", sleep_s)
+            await asyncio.sleep(sleep_s)
+            await self._rotate_contracts()
+
+    async def _rotate_contracts(self) -> None:
+        """Fetch new period contracts and hot-swap them into all components.
+
+        On failure the existing contract set is kept so observations
+        continue uninterrupted until the next rotation attempt.
+        """
+        logger.info("Rotating contracts to new period window")
+        try:
+            new_contracts = await discover_btc_contracts(
+                gamma_base_url=self._settings.gamma_api_url,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Contract rotation failed", extra={"error": str(exc)})
+            return
+
+        if not new_contracts:
+            logger.warning("Rotation: no new contracts found, keeping current set")
+            return
+
+        self._contracts = new_contracts
+        token_ids = [c.token_id for c in new_contracts]
+        self._poly_feed.update_token_ids(token_ids)
+        self._signal_engine.update_contracts(new_contracts)
+        logger.info("Contracts rotated", extra={"count": len(new_contracts)})
 
     async def _on_price_update(self, update: BinancePriceUpdate) -> None:
         """Handle a single Binance price update.
@@ -492,19 +539,9 @@ async def discover_and_build_contracts(settings: Settings) -> list[ContractSpec]
 
     logger.info(
         "TARGET_MARKETS not set — querying Gamma API for active BTC contracts",
-        extra={
-            "gamma_url": settings.gamma_api_url,
-            "max_resolution_hours": settings.discovery_max_resolution_hours,
-            "min_liquidity_usd": settings.discovery_min_liquidity_usd,
-        },
+        extra={"gamma_url": settings.gamma_api_url},
     )
-    from src.exchanges.market_discovery import discover_btc_contracts  # noqa: PLC0415
-
-    contracts = await discover_btc_contracts(
-        gamma_base_url=settings.gamma_api_url,
-        max_resolution_hours=settings.discovery_max_resolution_hours,
-        min_liquidity_usd=settings.discovery_min_liquidity_usd,
-    )
+    contracts = await discover_btc_contracts(gamma_base_url=settings.gamma_api_url)
     if not contracts:
         logger.warning(
             "Auto-discovery found no contracts. "

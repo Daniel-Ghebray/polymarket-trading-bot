@@ -131,7 +131,7 @@ class TestComputeEdge:
             observation_log_threshold=0.01,
         )
         assert edge == pytest.approx(0.22, abs=0.001)
-        assert direction == "YES"
+        assert direction == "UP"
         assert above_min is True
         assert above_log is True
 
@@ -144,7 +144,7 @@ class TestComputeEdge:
             observation_log_threshold=0.01,
         )
         assert edge == pytest.approx(0.25, abs=0.001)
-        assert direction == "NO"
+        assert direction == "DOWN"
         assert above_min is True
         assert above_log is True
 
@@ -242,7 +242,7 @@ class TestSignalEngine:
         assert len(signals) == 1
         sig = signals[0]
         assert sig.token_id == "tok_yes"
-        assert sig.edge_direction == "YES"
+        assert sig.edge_direction == "UP"
         assert sig.edge_size > 0.03
         assert sig.above_min_threshold is True
 
@@ -327,7 +327,7 @@ class TestSignalEngine:
         assert 0.0 < sig.true_prob <= 1.0
         assert sig.market_prob == 0.45
         assert sig.edge_size > 0
-        assert sig.edge_direction in ("YES", "NO")
+        assert sig.edge_direction in ("UP", "DOWN")
         assert isinstance(sig.above_min_threshold, bool)
         assert isinstance(sig.above_log_threshold, bool)
         assert sig.binance_timestamp_ms == now_ms - 30
