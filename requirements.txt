@@ -1,5 +1,5 @@
 # Core async runtime
-aiohttp==3.9.5
+aiohttp==3.10.11
 asyncio-mqtt==0.16.2
 
 # Polymarket
@@ -9,7 +9,7 @@ py-clob-client==0.34.6
 web3==7.6.1
 
 # Database
-asyncpg==0.29.0
+asyncpg==0.30.0
 sqlalchemy[asyncio]==2.0.31
 
 # Redis

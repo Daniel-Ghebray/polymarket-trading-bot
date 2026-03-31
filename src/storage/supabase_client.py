@@ -65,6 +65,7 @@ class SupabaseClient:
                 min_size=_POOL_MIN_SIZE,
                 max_size=_POOL_MAX_SIZE,
                 command_timeout=_POOL_COMMAND_TIMEOUT_S,
+                statement_cache_size=0,  # required for Supabase PgBouncer (transaction mode)
             )
             # Verify connectivity with a lightweight query
             await self.fetch_one("SELECT 1 AS alive")

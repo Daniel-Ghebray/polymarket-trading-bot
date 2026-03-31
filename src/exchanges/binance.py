@@ -27,10 +27,13 @@ _BACKOFF_INITIAL_S = 1.0
 _BACKOFF_MULTIPLIER = 2.0
 _BACKOFF_MAX_S = 16.0
 
-# WebSocket heartbeat — if no message arrives within this window, reconnect
-_HEARTBEAT_TIMEOUT_S = 10.0
+# WebSocket heartbeat — if no message arrives within this window, reconnect.
+# 30s accommodates low-volume pairs on Binance.US where trade gaps can exceed 10s.
+_HEARTBEAT_TIMEOUT_S = 30.0
 
-# aiohttp WebSocket receive timeout — short so we can check heartbeat frequently
+# Per-receive poll interval for asyncio.wait_for — kept short so the heartbeat
+# check runs frequently. Must be shorter than _HEARTBEAT_TIMEOUT_S.
+# NOT set as sock_read on the ClientSession (that closes the socket prematurely).
 _WS_RECEIVE_TIMEOUT_S = 5.0
 
 
@@ -117,7 +120,6 @@ class BinanceFeed:
         self._max_reconnect_attempts = max_reconnect_attempts
         self._heartbeat_timeout_s = heartbeat_timeout_s
         self._running = False
-        self._last_message_at: float = 0.0
 
     async def start(self) -> None:
         """Connect and begin streaming price updates.
@@ -171,29 +173,33 @@ class BinanceFeed:
     async def _connect_and_stream(self) -> None:
         """Open a WebSocket connection and process messages until disconnect.
 
+        Uses aiohttp's native heartbeat to send periodic ping frames and detect
+        dead connections — avoids asyncio.wait_for which cancels ws.receive() and
+        corrupts aiohttp WebSocket state in Python 3.11+.
+
         Raises:
-            aiohttp.ClientError: On connection or protocol errors.
-            TimeoutError: If heartbeat timeout is exceeded.
+            aiohttp.ClientError: On connection or protocol errors (including heartbeat timeout).
+            ConnectionError: If the server closes the connection.
         """
         logger.info("Connecting to Binance WebSocket", extra={"url": self._ws_url})
-        timeout = aiohttp.ClientTimeout(total=None, sock_read=_WS_RECEIVE_TIMEOUT_S)
 
-        async with (
-            aiohttp.ClientSession(timeout=timeout) as session,
-            session.ws_connect(self._ws_url) as ws,
-        ):
-            logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
-            self._last_message_at = time.monotonic()
+        async with aiohttp.ClientSession() as session:
+            async with session.ws_connect(
+                self._ws_url,
+                heartbeat=self._heartbeat_timeout_s,
+            ) as ws:
+                logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
 
-            async for update in self._iterate_messages(ws):
-                await self._on_price_update(update)
+                async for update in self._iterate_messages(ws):
+                    await self._on_price_update(update)
 
     async def _iterate_messages(
         self, ws: aiohttp.ClientWebSocketResponse
     ) -> AsyncIterator[BinancePriceUpdate]:
         """Yield parsed BinancePriceUpdate objects from the WebSocket.
 
-        Handles ping/pong frames transparently. Raises on heartbeat timeout.
+        Ping/pong heartbeat is handled by aiohttp at the connection level.
+        This method only processes application messages.
 
         Args:
             ws: Active aiohttp WebSocket connection.
@@ -202,25 +208,12 @@ class BinanceFeed:
             BinancePriceUpdate for each valid trade message.
 
         Raises:
-            TimeoutError: If no message arrives within heartbeat_timeout_s.
             ConnectionError: If the server closes the connection.
         """
         while self._running:
-            try:
-                msg = await asyncio.wait_for(
-                    ws.receive(),
-                    timeout=_WS_RECEIVE_TIMEOUT_S,
-                )
-            except TimeoutError:
-                elapsed = time.monotonic() - self._last_message_at
-                if elapsed > self._heartbeat_timeout_s:
-                    raise TimeoutError(
-                        f"Binance heartbeat timeout: {elapsed:.1f}s since last message"
-                    ) from None
-                continue  # No message yet but still within heartbeat window
+            msg = await ws.receive()
 
             if msg.type == aiohttp.WSMsgType.TEXT:
-                self._last_message_at = time.monotonic()
                 update = self._parse_trade_message(msg.data)
                 if update is not None:
                     yield update
