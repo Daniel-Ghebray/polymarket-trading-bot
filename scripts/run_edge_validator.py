@@ -39,7 +39,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.config.settings import get_settings
-from src.core.edge_validator import EdgeValidator, build_contracts_from_env
+from src.core.edge_validator import EdgeValidator, discover_and_build_contracts
 
 _LOG_FORMAT = "%(asctime)s.%(msecs)03d  %(levelname)-8s  %(name)s  %(message)s"
 _LOG_DATE_FMT = "%H:%M:%S"
@@ -87,12 +87,11 @@ async def _run(stop_event: asyncio.Event) -> None:
     logger = logging.getLogger(__name__)
     logger.info("Loading settings and building contract list...")
 
-    contracts = build_contracts_from_env(settings)
+    contracts = await discover_and_build_contracts(settings)
     if not contracts:
         logger.warning(
-            "No contracts configured. "
-            "Set TARGET_MARKETS to monitor specific Polymarket contracts. "
-            "Validator will connect but produce no observations."
+            "No contracts to monitor. "
+            "Set TARGET_MARKETS in .env or ensure Gamma API returns active BTC markets."
         )
 
     validator = EdgeValidator(settings=settings, contracts=contracts)

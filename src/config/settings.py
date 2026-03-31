@@ -108,6 +108,11 @@ class Settings(BaseSettings):
     polymarket_clob_url: str = "https://clob.polymarket.com"  # Polymarket CLOB
     target_markets: list[str] = []  # Polymarket market IDs to monitor
 
+    # === Market Discovery (used when TARGET_MARKETS is not set) ===
+    gamma_api_url: str = "https://gamma-api.polymarket.com"  # Gamma API base
+    discovery_max_resolution_hours: float = 4.0  # Only discover markets resolving within 4h
+    discovery_min_liquidity_usd: float = 100.0  # Skip markets with < $100 liquidity
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",

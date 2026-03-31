@@ -439,25 +439,14 @@ def build_contracts_from_env(settings: Settings) -> list[ContractSpec]:
     Expects TARGET_MARKETS to be a comma-separated list of strings in the
     format: "{token_id}:{market_id}:{strike_price}:{resolution_ms}:{question}"
 
-    For development/testing, returns a placeholder spec if TARGET_MARKETS
-    is empty, so the validator can run and test connectivity.
-
     Args:
         settings: Application settings containing target_markets.
 
     Returns:
-        List of ContractSpec objects to monitor.
+        List of ContractSpec objects to monitor, or empty list if none set.
     """
-    raw_markets = settings.target_markets
-    if not raw_markets:
-        logger.warning(
-            "TARGET_MARKETS not set — no contracts to monitor. "
-            "Set TARGET_MARKETS in .env to start observing real edges."
-        )
-        return []
-
     specs: list[ContractSpec] = []
-    for entry in raw_markets:
+    for entry in settings.target_markets:
         try:
             parts = entry.split(":", 4)
             token_id, market_id, strike_str, res_ms_str, question = parts
@@ -476,5 +465,49 @@ def build_contracts_from_env(settings: Settings) -> list[ContractSpec]:
                 "Failed to parse TARGET_MARKETS entry",
                 extra={"entry": entry, "error": str(exc)},
             )
-
     return specs
+
+
+async def discover_and_build_contracts(settings: Settings) -> list[ContractSpec]:
+    """Return contracts from TARGET_MARKETS, or auto-discover via Gamma API.
+
+    If TARGET_MARKETS is set in the environment, parses those entries
+    directly (fast path, no network call). If TARGET_MARKETS is empty,
+    queries the Gamma API to find active BTC price contracts with short
+    resolution times (up to discovery_max_resolution_hours).
+
+    Args:
+        settings: Application settings.
+
+    Returns:
+        List of ContractSpec objects to monitor. Empty list means the
+        validator will run but produce no observations.
+    """
+    if settings.target_markets:
+        logger.info(
+            "Using TARGET_MARKETS from environment",
+            extra={"count": len(settings.target_markets)},
+        )
+        return build_contracts_from_env(settings)
+
+    logger.info(
+        "TARGET_MARKETS not set — querying Gamma API for active BTC contracts",
+        extra={
+            "gamma_url": settings.gamma_api_url,
+            "max_resolution_hours": settings.discovery_max_resolution_hours,
+            "min_liquidity_usd": settings.discovery_min_liquidity_usd,
+        },
+    )
+    from src.exchanges.market_discovery import discover_btc_contracts  # noqa: PLC0415
+
+    contracts = await discover_btc_contracts(
+        gamma_base_url=settings.gamma_api_url,
+        max_resolution_hours=settings.discovery_max_resolution_hours,
+        min_liquidity_usd=settings.discovery_min_liquidity_usd,
+    )
+    if not contracts:
+        logger.warning(
+            "Auto-discovery found no contracts. "
+            "Set TARGET_MARKETS in .env to monitor specific contracts."
+        )
+    return contracts
