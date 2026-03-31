@@ -151,7 +151,7 @@ async def _fetch_active_markets(gamma_base_url: str) -> list[dict[str, Any]]:
                 extra={"type": type(data).__name__},
             )
             return []
-    except aiohttp.ClientError as exc:
+    except (aiohttp.ClientError, TimeoutError) as exc:
         logger.error("Gamma API fetch failed", extra={"error": str(exc)})
         return []
 

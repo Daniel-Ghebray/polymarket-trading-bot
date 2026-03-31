@@ -7,12 +7,16 @@ Connection is pooled and kept alive for the bot session lifetime.
 All failures are logged and raised — callers decide how to handle them.
 """
 
+from __future__ import annotations
+
 import logging
-from collections.abc import Sequence
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import asyncpg
 from asyncpg import Connection, Pool, PostgresError, Record
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 
