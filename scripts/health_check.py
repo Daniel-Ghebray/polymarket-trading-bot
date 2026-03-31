@@ -21,6 +21,10 @@ import os
 import sys
 from dataclasses import dataclass, field
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 import aiohttp
 
 # Allow imports from project root
