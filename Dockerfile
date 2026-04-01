@@ -3,6 +3,9 @@ FROM python:3.12-slim
 # Security: run as non-root user
 RUN groupadd -r botuser && useradd -r -g botuser botuser
 
+# Force Python stdout/stderr to be unbuffered so docker logs shows output immediately
+ENV PYTHONUNBUFFERED=1
+
 WORKDIR /app
 
 # Install dependencies first (cached layer)

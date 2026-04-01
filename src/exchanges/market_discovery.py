@@ -37,7 +37,7 @@ _PERIODS: dict[str, int] = {"5m": _PERIOD_5M_S, "15m": _PERIOD_15M_S}
 # API settings
 _GAMMA_TIMEOUT_S = 8.0
 _BINANCE_TIMEOUT_S = 5.0
-_BINANCE_TICKER_URL = "https://api.binance.com/api/v3/ticker/price"
+_BINANCE_TICKER_URL = "https://api.binance.us/api/v3/ticker/price"
 
 # Exported for EdgeValidator rotation loop timing
 ROTATION_BUFFER_S: float = 3.0
