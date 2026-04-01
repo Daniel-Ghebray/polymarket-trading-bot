@@ -274,12 +274,10 @@ class PolymarketFeed:
                 if resp.status != 200:  # noqa: PLR2004
                     body = (await resp.text())[:_ERROR_BODY_MAX_CHARS]
                     logger.warning(
-                        "Polymarket midpoint fetch non-200",
-                        extra={
-                            "status": resp.status,
-                            "token_id": token_id[:20],
-                            "body": body,
-                        },
+                        "Polymarket midpoint fetch non-200 [status=%s token=%s body=%s]",
+                        resp.status,
+                        token_id[:20],
+                        body[:100],
                     )
                     return
                 data = await resp.json()
