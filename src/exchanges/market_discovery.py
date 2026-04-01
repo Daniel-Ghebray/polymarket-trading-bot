@@ -14,6 +14,7 @@ proxy for the Chainlink opening price.
 """
 
 import asyncio
+import json
 import logging
 import time
 from datetime import UTC, datetime
@@ -206,7 +207,12 @@ def _parse_response(
         item = items[0]
         market = (item.get("markets") or [item])[0] if is_event else item
 
-        clob_ids: list[Any] = market.get("clobTokenIds") or []
+        clob_ids_raw = market.get("clobTokenIds") or []
+        # Gamma API returns clobTokenIds as a JSON-encoded string, not an array
+        if isinstance(clob_ids_raw, str):
+            clob_ids: list[Any] = json.loads(clob_ids_raw)
+        else:
+            clob_ids = list(clob_ids_raw)
         if not clob_ids:
             return None
 
