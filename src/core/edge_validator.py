@@ -346,6 +346,15 @@ class EdgeValidator:
         time_to_res = (spec.resolution_timestamp_ms - now_ms) / 60_000.0
         poly_latency_ms = now_ms - cached.fetched_at_ms
 
+        resolution_dt: datetime | None = None
+        if spec.resolution_time_iso:
+            try:
+                resolution_dt = datetime.fromisoformat(
+                    spec.resolution_time_iso.replace("Z", "+00:00")
+                )
+            except (ValueError, AttributeError):
+                pass
+
         try:
             await self._supabase.execute(
                 _INSERT_OBSERVATION,
@@ -354,7 +363,7 @@ class EdgeValidator:
                 self._session_id,  # $3
                 signal.market_id,  # $4
                 spec.market_question,  # $5
-                spec.resolution_time_iso or None,  # $6
+                resolution_dt,  # $6 — datetime or None (asyncpg requires datetime, not str)
                 round(time_to_res, 2),  # $7
                 signal.binance_price,  # $8
                 signal.binance_timestamp_ms,  # $9
