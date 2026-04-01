@@ -29,6 +29,9 @@ _STALE_ALERT_THRESHOLD_S = 5.0
 _STALE_DROP_THRESHOLD_S = 10.0
 _ERROR_BODY_MAX_CHARS = 300  # Max response body chars to log on non-200
 
+# Polymarket API blocks requests with the default Python aiohttp User-Agent (returns 403).
+_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"}
+
 
 @dataclass
 class ContractPrice:
@@ -213,7 +216,7 @@ class PolymarketFeed:
         try:
             timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S)
             async with (
-                aiohttp.ClientSession(timeout=timeout) as session,
+                aiohttp.ClientSession(timeout=timeout, headers=_HEADERS) as session,
                 session.get(url) as resp,
             ):
                 if resp.status != 200:  # noqa: PLR2004
@@ -238,7 +241,7 @@ class PolymarketFeed:
         sequentially and then sleeps for poll_interval_s.
         """
         timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with aiohttp.ClientSession(timeout=timeout, headers=_HEADERS) as session:
             while self._running:
                 start = time.monotonic()
                 for token_id in self._token_ids:

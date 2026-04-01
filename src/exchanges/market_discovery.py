@@ -23,6 +23,9 @@ import aiohttp
 
 from src.core.signal_engine import ContractSpec
 
+# Polymarket API blocks requests with the default Python aiohttp User-Agent (returns 403).
+_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"}
+
 logger = logging.getLogger(__name__)
 
 # Period lengths in seconds
@@ -80,7 +83,7 @@ async def discover_btc_contracts(
     Returns:
         List of ContractSpec objects, 5m first. Empty list on failure.
     """
-    async with aiohttp.ClientSession() as session:
+    async with aiohttp.ClientSession(headers=_HEADERS) as session:
         strike = await _fetch_btc_price(session) or 0.0
         results = await asyncio.gather(
             *[
