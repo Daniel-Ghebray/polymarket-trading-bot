@@ -123,6 +123,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_format: str = "json"
 
+    # === Rich Logging (Concern 12) ===
+    log_enabled: bool = True           # Master switch — set False to disable all DB logging
+    log_skip_signals: bool = True      # Log skipped signals (can be noisy at high volume)
+    log_batch_size: int = 1            # Flush every N logs (1 = immediate)
+    trading_mode: str = "paper"        # "paper" | "live" — stamped on every log row
+
     # === Clock Sync ===
     clock_sync_interval_minutes: int = 60
     clock_drift_alert_ms: int = 100

@@ -7,6 +7,8 @@ Tables created:
     edge_observations        — hypertable for edge validator observations
     analysis_results         — daily summary storage
     circuit_breaker_events   — circuit breaker trip/reset audit log
+    order_state_transitions  — order state machine audit log
+    trade_logs               — rich trade/skip/outcome event log (Concern 12)
 
 Usage:
     python scripts/setup_db.py
@@ -130,6 +132,82 @@ CREATE TABLE IF NOT EXISTS order_state_transitions (
 );
 """
 
+_CREATE_TRADE_LOGS = """
+CREATE TABLE IF NOT EXISTS trade_logs (
+    id                           UUID        DEFAULT gen_random_uuid() PRIMARY KEY,
+    timestamp                    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    event_type                   TEXT        NOT NULL,
+    session_id                   TEXT        NOT NULL,
+    trading_mode                 TEXT        NOT NULL DEFAULT 'paper',
+    order_id                     TEXT,
+
+    -- Market
+    market_id                    TEXT,
+    market_type                  TEXT,
+    resolution_time              TIMESTAMPTZ,
+    time_to_resolution_minutes   FLOAT,
+
+    -- Signal
+    signal_detected_at           TIMESTAMPTZ,
+    signal_age_ms                FLOAT,
+    binance_price                FLOAT,
+    polymarket_prob              FLOAT,
+    true_prob                    FLOAT,
+    edge_at_detection            FLOAT,
+    edge_at_submission           FLOAT,
+    edge_decay                   FLOAT,
+
+    -- Order (null for skips)
+    side                         TEXT,
+    shares                       INT,
+    entry_price                  FLOAT,
+    expected_price               FLOAT,
+    slippage                     FLOAT,
+    position_size_usd            FLOAT,
+    kelly_fraction               FLOAT,
+    applied_fraction             FLOAT,
+    confidence_multiplier        FLOAT,
+    cap_reason                   TEXT,
+
+    -- Execution (null for skips and paper trades)
+    execution_latency_ms         FLOAT,
+    gas_fee_usd                  FLOAT,
+    gas_price_gwei               FLOAT,
+    tx_hash                      TEXT,
+    rpc_used                     TEXT,
+    clock_offset_ms              FLOAT,
+
+    -- Safety snapshot
+    circuit_breaker_status       TEXT,
+    rate_limit_headroom_binance  INT,
+    rate_limit_headroom_polymarket INT,
+    duplicate_check              TEXT,
+    slippage_check               TEXT,
+    resolution_risk_check        TEXT,
+
+    -- Skip fields (null for trades)
+    skip_reason                  TEXT,
+    skip_details                 TEXT,
+    daily_pnl_pct                FLOAT,
+    total_exposure_pct           FLOAT,
+    active_orders_count          INT,
+
+    -- Outcome fields (null until resolved)
+    resolved_at                  TIMESTAMPTZ,
+    resolution                   TEXT,
+    exit_price                   FLOAT,
+    pnl_usd                      FLOAT,
+    signal_was_correct           BOOLEAN,
+    hold_time_minutes            FLOAT,
+    actual_vs_expected_edge      TEXT,
+
+    -- Full JSON for anything not in columns
+    raw_data                     JSONB NOT NULL DEFAULT '{}',
+
+    created_at                   TIMESTAMPTZ DEFAULT now()
+);
+"""
+
 # Indexes — all IF NOT EXISTS (PostgreSQL 9.5+)
 _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_edge_obs_market ON edge_observations (market_id, timestamp DESC);",
@@ -150,6 +228,20 @@ _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_ost_order_id ON order_state_transitions (order_id);",
     "CREATE INDEX IF NOT EXISTS idx_ost_to_state ON order_state_transitions (to_state);",
     "CREATE INDEX IF NOT EXISTS idx_ost_market_id ON order_state_transitions (market_id);",
+    # trade_logs
+    "CREATE INDEX IF NOT EXISTS idx_tl_timestamp ON trade_logs (timestamp DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_tl_event_type ON trade_logs (event_type);",
+    "CREATE INDEX IF NOT EXISTS idx_tl_session_id ON trade_logs (session_id);",
+    "CREATE INDEX IF NOT EXISTS idx_tl_order_id ON trade_logs (order_id);",
+    "CREATE INDEX IF NOT EXISTS idx_tl_market_id ON trade_logs (market_id);",
+    (
+        "CREATE INDEX IF NOT EXISTS idx_tl_skip_reason "
+        "ON trade_logs (skip_reason) WHERE event_type = 'skip';"
+    ),
+    (
+        "CREATE INDEX IF NOT EXISTS idx_tl_pnl "
+        "ON trade_logs (pnl_usd) WHERE event_type = 'outcome';"
+    ),
 ]
 
 # TimescaleDB hypertable — only succeeds if extension is installed
@@ -196,6 +288,9 @@ async def run_setup(db_url: str) -> None:
 
         logger.info("Creating order_state_transitions table...")
         await client.execute(_CREATE_ORDER_STATE_TRANSITIONS)
+
+        logger.info("Creating trade_logs table...")
+        await client.execute(_CREATE_TRADE_LOGS)
 
         logger.info("Creating indexes...")
         for ddl in _INDEXES:
