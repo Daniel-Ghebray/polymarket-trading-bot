@@ -341,6 +341,52 @@ class RedisClient:
             logger.error("Redis LRANGE failed", extra={"key": key, "error": str(exc)})
             raise RedisUnavailableError(f"Redis LRANGE failed for key '{key}': {exc}") from exc
 
+    async def incrbyfloat(self, key: str, amount: float) -> float:
+        """Atomically increment a float counter by the given amount.
+
+        Creates the key with value ``amount`` if it does not exist.
+
+        Args:
+            key: Redis key holding a float value.
+            amount: Value to add (may be negative to decrement).
+
+        Returns:
+            The new float value after incrementing.
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            result = await client.incrbyfloat(key, amount)
+            return float(result)
+        except RedisError as exc:
+            logger.error("Redis INCRBYFLOAT failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(
+                f"Redis INCRBYFLOAT failed for key '{key}': {exc}"
+            ) from exc
+
+    async def ttl(self, key: str) -> int:
+        """Return the remaining TTL for a key in seconds.
+
+        Args:
+            key: Redis key to inspect.
+
+        Returns:
+            Positive integer seconds remaining, -1 if key has no TTL,
+            -2 if the key does not exist.
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            result = await client.ttl(key)
+            return cast("int", result)
+        except RedisError as exc:
+            logger.error("Redis TTL failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(f"Redis TTL failed for key '{key}': {exc}") from exc
+
     async def llen(self, key: str) -> int:
         """Return the length of a list.
 

@@ -50,10 +50,27 @@ class Settings(BaseSettings):
     max_signal_age_ms: int = 200  # Discard signals older than 200ms
     max_slippage_pct: float = 0.005  # 0.5% max acceptable slippage
 
-    # === Position Sizing ===
+    # === Position Sizing (legacy — superseded by PS_ settings below) ===
     max_position_pct: float = 0.02  # 2% of capital per trade
     max_total_exposure_pct: float = 0.20  # 20% total capital in open positions
     daily_loss_limit_pct: float = 0.03  # -3% daily loss → stop trading
+
+    # === Position Sizer (PositionSizer component) ===
+    ps_max_per_trade_pct: float = 0.02           # 2% of capital per trade
+    ps_max_exposure_pct: float = 0.20            # 20% of capital max total exposure
+    ps_daily_loss_limit_pct: float = 0.03        # 3% daily loss → stop trading
+    ps_use_half_kelly: bool = True               # Always True in production
+
+    # Confidence tiers (edge thresholds)
+    ps_high_confidence_edge: float = 0.15        # 15%+ edge → full size
+    ps_medium_confidence_edge: float = 0.10      # 10-15% edge → half size
+    ps_low_confidence_edge: float = 0.05         # 5-10% edge → quarter size
+    ps_min_edge_threshold: float = 0.05          # Below 5% → no trade
+
+    # Confidence multipliers
+    ps_high_confidence_mult: float = 1.0
+    ps_medium_confidence_mult: float = 0.5
+    ps_low_confidence_mult: float = 0.25
 
     # === Circuit Breaker Thresholds ===
     cb_velocity_per_minute: int = 10
