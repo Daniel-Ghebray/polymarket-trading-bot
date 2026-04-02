@@ -246,3 +246,117 @@ class RedisClient:
         except RedisError as exc:
             logger.error("Redis HGETALL failed", extra={"key": key, "error": str(exc)})
             raise RedisUnavailableError(f"Redis HGETALL failed for key '{key}': {exc}") from exc
+
+    async def incr_with_ttl(self, key: str, ttl_seconds: int) -> int:
+        """Atomically increment a counter and set TTL only on creation.
+
+        Sets the TTL exclusively when the key is newly created (INCR returns 1).
+        Subsequent increments do not reset the window — critical for rate-limit
+        windows where the TTL must reflect when the window started, not the
+        most recent event.
+
+        Args:
+            key: Redis counter key.
+            ttl_seconds: TTL to set when the key is first created.
+
+        Returns:
+            The new counter value after incrementing.
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            new_val = cast("int", await client.incr(key))
+            if new_val == 1:
+                await client.expire(key, ttl_seconds)
+            return new_val
+        except RedisError as exc:
+            logger.error("Redis INCR_WITH_TTL failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(f"Redis INCR_WITH_TTL failed for key '{key}': {exc}") from exc
+
+    async def rpush(self, key: str, *values: str) -> int:
+        """Append one or more values to the tail of a list.
+
+        Creates the list if it does not exist.
+
+        Args:
+            key: Redis list key.
+            *values: One or more string values to append.
+
+        Returns:
+            Length of the list after the push.
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            result = await client.rpush(key, *values)  # type: ignore[misc]
+            return cast("int", result)
+        except RedisError as exc:
+            logger.error("Redis RPUSH failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(f"Redis RPUSH failed for key '{key}': {exc}") from exc
+
+    async def ltrim(self, key: str, start: int, end: int) -> None:
+        """Trim a list to only contain elements within the given range.
+
+        Indices are 0-based. Negative indices count from the tail
+        (e.g. -1 is the last element, -20 is 20th from the end).
+
+        Args:
+            key: Redis list key.
+            start: Start index (inclusive).
+            end: End index (inclusive).
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            await client.ltrim(key, start, end)
+        except RedisError as exc:
+            logger.error("Redis LTRIM failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(f"Redis LTRIM failed for key '{key}': {exc}") from exc
+
+    async def lrange(self, key: str, start: int, end: int) -> list[str]:
+        """Return a range of elements from a list.
+
+        Args:
+            key: Redis list key.
+            start: Start index (0-based, negative counts from tail).
+            end: End index (inclusive, -1 means last element).
+
+        Returns:
+            List of string elements; empty list if key does not exist.
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            result = await client.lrange(key, start, end)  # type: ignore[misc]
+            return cast("list[str]", result)
+        except RedisError as exc:
+            logger.error("Redis LRANGE failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(f"Redis LRANGE failed for key '{key}': {exc}") from exc
+
+    async def llen(self, key: str) -> int:
+        """Return the length of a list.
+
+        Args:
+            key: Redis list key.
+
+        Returns:
+            Number of elements in the list; 0 if key does not exist.
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            result = await client.llen(key)
+            return cast("int", result)
+        except RedisError as exc:
+            logger.error("Redis LLEN failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(f"Redis LLEN failed for key '{key}': {exc}") from exc

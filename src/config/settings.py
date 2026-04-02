@@ -58,13 +58,15 @@ class Settings(BaseSettings):
     # === Circuit Breaker Thresholds ===
     cb_velocity_per_minute: int = 10
     cb_velocity_per_hour: int = 50
+    cb_velocity_reset_seconds: int = 900       # 15 min auto-reset
     cb_loss_hourly_pct: float = 0.02
     cb_loss_daily_pct: float = 0.05
     cb_loss_total_pct: float = 0.10
     cb_accuracy_threshold: float = 0.30
     cb_accuracy_window: int = 20
-    cb_latency_ms: int = 500
+    cb_latency_ms: float = 500.0
     cb_latency_consecutive: int = 3
+    cb_latency_reset_seconds: int = 300        # 5 min auto-reset
 
     # === Network ===
     heartbeat_timeout_s: int = 5

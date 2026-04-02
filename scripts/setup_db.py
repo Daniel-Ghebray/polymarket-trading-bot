@@ -4,8 +4,9 @@ Run once on a fresh database. Idempotent — safe to run multiple times.
 Each CREATE TABLE uses IF NOT EXISTS and each index uses IF NOT EXISTS.
 
 Tables created:
-    edge_observations  — hypertable for edge validator observations
-    analysis_results   — daily summary storage
+    edge_observations        — hypertable for edge validator observations
+    analysis_results         — daily summary storage
+    circuit_breaker_events   — circuit breaker trip/reset audit log
 
 Usage:
     python scripts/setup_db.py
@@ -96,6 +97,20 @@ CREATE TABLE IF NOT EXISTS analysis_results (
 );
 """
 
+_CREATE_CIRCUIT_BREAKER_EVENTS = """
+CREATE TABLE IF NOT EXISTS circuit_breaker_events (
+    id           UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+    timestamp    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    session_id   TEXT        NOT NULL,
+    breaker_type TEXT        NOT NULL CHECK (breaker_type IN ('velocity', 'loss', 'accuracy', 'latency')),
+    event_type   TEXT        NOT NULL CHECK (event_type IN ('tripped', 'reset', 'auto_reset')),
+    reason       TEXT        NOT NULL,
+    context      JSONB       NOT NULL DEFAULT '{}',
+    reset_by     TEXT                 CHECK (reset_by IN ('cli', 'telegram', 'auto')),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+"""
+
 # Indexes — all IF NOT EXISTS (PostgreSQL 9.5+)
 _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_edge_obs_market ON edge_observations (market_id, timestamp DESC);",
@@ -105,6 +120,13 @@ _INDEXES = [
         "CREATE INDEX IF NOT EXISTS idx_edge_obs_threshold "
         "ON edge_observations (above_min_threshold, timestamp DESC) "
         "WHERE above_min_threshold = true;"
+    ),
+    "CREATE INDEX IF NOT EXISTS idx_cb_events_session ON circuit_breaker_events (session_id, timestamp DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_cb_events_breaker ON circuit_breaker_events (breaker_type, timestamp DESC);",
+    (
+        "CREATE INDEX IF NOT EXISTS idx_cb_events_tripped "
+        "ON circuit_breaker_events (event_type, timestamp DESC) "
+        "WHERE event_type = 'tripped';"
     ),
 ]
 
@@ -146,6 +168,9 @@ async def run_setup(db_url: str) -> None:
 
         logger.info("Creating analysis_results table...")
         await client.execute(_CREATE_ANALYSIS_RESULTS)
+
+        logger.info("Creating circuit_breaker_events table...")
+        await client.execute(_CREATE_CIRCUIT_BREAKER_EVENTS)
 
         logger.info("Creating indexes...")
         for ddl in _INDEXES:
