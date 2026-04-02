@@ -124,7 +124,6 @@ class TelegramAlerter:
                 payload = {
                     "chat_id": self._chat_id,
                     "text": text,
-                    "parse_mode": "Markdown",
                 }
                 timeout = aiohttp.ClientTimeout(total=_SEND_TIMEOUT_S)
                 async with session.post(url, json=payload, timeout=timeout) as resp:
