@@ -55,6 +55,21 @@ class Settings(BaseSettings):
     max_total_exposure_pct: float = 0.20  # 20% total capital in open positions
     daily_loss_limit_pct: float = 0.03  # -3% daily loss → stop trading
 
+    # === Rate Limiting (RateLimiter component) ===
+    rl_binance_market_data_limit: int = 1200       # per minute
+    rl_binance_market_data_window: int = 60         # seconds
+    rl_binance_orders_limit: int = 10               # per second
+    rl_binance_orders_window: int = 1               # seconds
+
+    rl_polymarket_orders_limit: int = 10            # per second
+    rl_polymarket_orders_window: int = 1            # seconds
+    rl_polymarket_market_data_limit: int = 20       # per second
+    rl_polymarket_market_data_window: int = 1       # seconds
+
+    rl_max_wait_seconds: float = 2.0               # max wait before rejecting
+    rl_max_429_retries: int = 5                    # max exponential backoff retries
+    rl_hourly_hit_alert_threshold: int = 10        # alert after this many hits/hour
+
     # === Position Sizer (PositionSizer component) ===
     ps_max_per_trade_pct: float = 0.02           # 2% of capital per trade
     ps_max_exposure_pct: float = 0.20            # 20% of capital max total exposure
