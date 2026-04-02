@@ -9,6 +9,7 @@ Tables created:
     circuit_breaker_events   — circuit breaker trip/reset audit log
     order_state_transitions  — order state machine audit log
     trade_logs               — rich trade/skip/outcome event log (Concern 12)
+    connection_events        — WebSocket/feed disconnect and reconnect audit log (Concern 4)
 
 Usage:
     python scripts/setup_db.py
@@ -208,6 +209,21 @@ CREATE TABLE IF NOT EXISTS trade_logs (
 );
 """
 
+_CREATE_CONNECTION_EVENTS = """
+CREATE TABLE IF NOT EXISTS connection_events (
+    id               UUID        DEFAULT gen_random_uuid() PRIMARY KEY,
+    timestamp        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    session_id       TEXT        NOT NULL,
+    feed_name        TEXT        NOT NULL,
+    event_type       TEXT        NOT NULL,
+    attempt_number   INT,
+    downtime_seconds FLOAT,
+    error            TEXT,
+    context          JSONB       NOT NULL DEFAULT '{}',
+    created_at       TIMESTAMPTZ DEFAULT now()
+);
+"""
+
 # Indexes — all IF NOT EXISTS (PostgreSQL 9.5+)
 _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_edge_obs_market ON edge_observations (market_id, timestamp DESC);",
@@ -242,6 +258,10 @@ _INDEXES = [
         "CREATE INDEX IF NOT EXISTS idx_tl_pnl "
         "ON trade_logs (pnl_usd) WHERE event_type = 'outcome';"
     ),
+    # connection_events
+    "CREATE INDEX IF NOT EXISTS idx_ce_feed ON connection_events (feed_name);",
+    "CREATE INDEX IF NOT EXISTS idx_ce_timestamp ON connection_events (timestamp DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_ce_session_id ON connection_events (session_id);",
 ]
 
 # TimescaleDB hypertable — only succeeds if extension is installed
@@ -291,6 +311,9 @@ async def run_setup(db_url: str) -> None:
 
         logger.info("Creating trade_logs table...")
         await client.execute(_CREATE_TRADE_LOGS)
+
+        logger.info("Creating connection_events table...")
+        await client.execute(_CREATE_CONNECTION_EVENTS)
 
         logger.info("Creating indexes...")
         for ddl in _INDEXES:

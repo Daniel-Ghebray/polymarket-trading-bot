@@ -153,6 +153,14 @@ class Settings(BaseSettings):
     discovery_max_resolution_hours: float = 4.0  # Only discover markets resolving within 4h
     discovery_min_liquidity_usd: float = 100.0  # Skip markets with < $100 liquidity
 
+    # === Reconnection Logic (Concern 4) ===
+    rc_heartbeat_check_interval_s: float = 1.0   # Check all feeds every 1s
+    rc_default_heartbeat_timeout_s: float = 5.0  # Default per-feed timeout
+    rc_max_reconnect_attempts: int = 10           # Give up after this many attempts
+    rc_max_backoff_s: float = 60.0               # Cap exponential backoff at 60s
+    rc_uptime_alert_threshold: float = 0.99      # Alert if feed uptime < 99% today
+    rc_data_freshness_tolerance_s: float = 2.0   # Max acceptable age of first post-reconnect msg
+
     # === Order State Management (Concern 8) ===
     os_confirmation_poll_interval_s: float = 2.0  # Poll every 2s for confirmation
     os_confirmation_timeout_s: float = 30.0  # Expire PENDING after 30s
