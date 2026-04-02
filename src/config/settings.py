@@ -56,31 +56,31 @@ class Settings(BaseSettings):
     daily_loss_limit_pct: float = 0.03  # -3% daily loss → stop trading
 
     # === Rate Limiting (RateLimiter component) ===
-    rl_binance_market_data_limit: int = 1200       # per minute
-    rl_binance_market_data_window: int = 60         # seconds
-    rl_binance_orders_limit: int = 10               # per second
-    rl_binance_orders_window: int = 1               # seconds
+    rl_binance_market_data_limit: int = 1200  # per minute
+    rl_binance_market_data_window: int = 60  # seconds
+    rl_binance_orders_limit: int = 10  # per second
+    rl_binance_orders_window: int = 1  # seconds
 
-    rl_polymarket_orders_limit: int = 10            # per second
-    rl_polymarket_orders_window: int = 1            # seconds
-    rl_polymarket_market_data_limit: int = 20       # per second
-    rl_polymarket_market_data_window: int = 1       # seconds
+    rl_polymarket_orders_limit: int = 10  # per second
+    rl_polymarket_orders_window: int = 1  # seconds
+    rl_polymarket_market_data_limit: int = 20  # per second
+    rl_polymarket_market_data_window: int = 1  # seconds
 
-    rl_max_wait_seconds: float = 2.0               # max wait before rejecting
-    rl_max_429_retries: int = 5                    # max exponential backoff retries
-    rl_hourly_hit_alert_threshold: int = 10        # alert after this many hits/hour
+    rl_max_wait_seconds: float = 2.0  # max wait before rejecting
+    rl_max_429_retries: int = 5  # max exponential backoff retries
+    rl_hourly_hit_alert_threshold: int = 10  # alert after this many hits/hour
 
     # === Position Sizer (PositionSizer component) ===
-    ps_max_per_trade_pct: float = 0.02           # 2% of capital per trade
-    ps_max_exposure_pct: float = 0.20            # 20% of capital max total exposure
-    ps_daily_loss_limit_pct: float = 0.03        # 3% daily loss → stop trading
-    ps_use_half_kelly: bool = True               # Always True in production
+    ps_max_per_trade_pct: float = 0.02  # 2% of capital per trade
+    ps_max_exposure_pct: float = 0.20  # 20% of capital max total exposure
+    ps_daily_loss_limit_pct: float = 0.03  # 3% daily loss → stop trading
+    ps_use_half_kelly: bool = True  # Always True in production
 
     # Confidence tiers (edge thresholds)
-    ps_high_confidence_edge: float = 0.15        # 15%+ edge → full size
-    ps_medium_confidence_edge: float = 0.10      # 10-15% edge → half size
-    ps_low_confidence_edge: float = 0.05         # 5-10% edge → quarter size
-    ps_min_edge_threshold: float = 0.05          # Below 5% → no trade
+    ps_high_confidence_edge: float = 0.15  # 15%+ edge → full size
+    ps_medium_confidence_edge: float = 0.10  # 10-15% edge → half size
+    ps_low_confidence_edge: float = 0.05  # 5-10% edge → quarter size
+    ps_min_edge_threshold: float = 0.05  # Below 5% → no trade
 
     # Confidence multipliers
     ps_high_confidence_mult: float = 1.0
@@ -90,7 +90,7 @@ class Settings(BaseSettings):
     # === Circuit Breaker Thresholds ===
     cb_velocity_per_minute: int = 10
     cb_velocity_per_hour: int = 50
-    cb_velocity_reset_seconds: int = 900       # 15 min auto-reset
+    cb_velocity_reset_seconds: int = 900  # 15 min auto-reset
     cb_loss_hourly_pct: float = 0.02
     cb_loss_daily_pct: float = 0.05
     cb_loss_total_pct: float = 0.10
@@ -98,7 +98,7 @@ class Settings(BaseSettings):
     cb_accuracy_window: int = 20
     cb_latency_ms: float = 500.0
     cb_latency_consecutive: int = 3
-    cb_latency_reset_seconds: int = 300        # 5 min auto-reset
+    cb_latency_reset_seconds: int = 300  # 5 min auto-reset
 
     # === Network ===
     heartbeat_timeout_s: int = 5
@@ -146,6 +146,17 @@ class Settings(BaseSettings):
     gamma_api_url: str = "https://gamma-api.polymarket.com"  # Gamma API base
     discovery_max_resolution_hours: float = 4.0  # Only discover markets resolving within 4h
     discovery_min_liquidity_usd: float = 100.0  # Skip markets with < $100 liquidity
+
+    # === Order State Management (Concern 8) ===
+    os_confirmation_poll_interval_s: float = 2.0  # Poll every 2s for confirmation
+    os_confirmation_timeout_s: float = 30.0  # Expire PENDING after 30s
+    os_min_fill_ratio: float = 0.8  # Cancel remainder if < 80% filled
+    os_max_retries: int = 2  # Max retries per order
+    os_order_ttl_s: int = 86400  # 24h TTL for order data in Redis
+    os_duplicate_ttl_s: int = 300  # 5min TTL for duplicate prevention key
+    os_order_timeout_seconds: int = 300  # Expire stale SUBMITTED/PENDING on startup
+    os_signal_dedup_ttl_seconds: int = 60  # How long a signal hash is kept for dedup
+    os_max_open_orders: int = 10  # Max simultaneous open orders
 
     model_config = {
         "env_file": ".env",

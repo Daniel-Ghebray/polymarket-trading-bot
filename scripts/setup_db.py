@@ -111,6 +111,25 @@ CREATE TABLE IF NOT EXISTS circuit_breaker_events (
 );
 """
 
+_CREATE_ORDER_STATE_TRANSITIONS = """
+CREATE TABLE IF NOT EXISTS order_state_transitions (
+    id           UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
+    order_id     TEXT        NOT NULL,
+    signal_hash  TEXT,
+    market_id    TEXT,
+    side         TEXT                 CHECK (side IN ('YES', 'NO')),
+    from_state   TEXT,
+    to_state     TEXT        NOT NULL,
+    reason       TEXT,
+    context      JSONB                DEFAULT '{}',
+    size_usd     NUMERIC,
+    entry_price  NUMERIC,
+    session_id   TEXT,
+    timestamp    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+"""
+
 # Indexes — all IF NOT EXISTS (PostgreSQL 9.5+)
 _INDEXES = [
     "CREATE INDEX IF NOT EXISTS idx_edge_obs_market ON edge_observations (market_id, timestamp DESC);",
@@ -128,6 +147,9 @@ _INDEXES = [
         "ON circuit_breaker_events (event_type, timestamp DESC) "
         "WHERE event_type = 'tripped';"
     ),
+    "CREATE INDEX IF NOT EXISTS idx_ost_order_id ON order_state_transitions (order_id);",
+    "CREATE INDEX IF NOT EXISTS idx_ost_to_state ON order_state_transitions (to_state);",
+    "CREATE INDEX IF NOT EXISTS idx_ost_market_id ON order_state_transitions (market_id);",
 ]
 
 # TimescaleDB hypertable — only succeeds if extension is installed
@@ -171,6 +193,9 @@ async def run_setup(db_url: str) -> None:
 
         logger.info("Creating circuit_breaker_events table...")
         await client.execute(_CREATE_CIRCUIT_BREAKER_EVENTS)
+
+        logger.info("Creating order_state_transitions table...")
+        await client.execute(_CREATE_ORDER_STATE_TRANSITIONS)
 
         logger.info("Creating indexes...")
         for ddl in _INDEXES:

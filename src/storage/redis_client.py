@@ -8,6 +8,8 @@ Uses the redis-py async client which is compatible with Upstash Redis
 over TLS. Falls back gracefully — callers must handle RedisUnavailableError.
 """
 
+from __future__ import annotations
+
 import logging
 from typing import Any, cast
 
@@ -273,7 +275,9 @@ class RedisClient:
             return new_val
         except RedisError as exc:
             logger.error("Redis INCR_WITH_TTL failed", extra={"key": key, "error": str(exc)})
-            raise RedisUnavailableError(f"Redis INCR_WITH_TTL failed for key '{key}': {exc}") from exc
+            raise RedisUnavailableError(
+                f"Redis INCR_WITH_TTL failed for key '{key}': {exc}"
+            ) from exc
 
     async def rpush(self, key: str, *values: str) -> int:
         """Append one or more values to the tail of a list.
@@ -362,9 +366,7 @@ class RedisClient:
             return float(result)
         except RedisError as exc:
             logger.error("Redis INCRBYFLOAT failed", extra={"key": key, "error": str(exc)})
-            raise RedisUnavailableError(
-                f"Redis INCRBYFLOAT failed for key '{key}': {exc}"
-            ) from exc
+            raise RedisUnavailableError(f"Redis INCRBYFLOAT failed for key '{key}': {exc}") from exc
 
     async def ttl(self, key: str) -> int:
         """Return the remaining TTL for a key in seconds.
@@ -406,3 +408,67 @@ class RedisClient:
         except RedisError as exc:
             logger.error("Redis LLEN failed", extra={"key": key, "error": str(exc)})
             raise RedisUnavailableError(f"Redis LLEN failed for key '{key}': {exc}") from exc
+
+    async def sadd(self, key: str, *members: str) -> int:
+        """Add one or more members to a set.
+
+        Creates the set if it does not exist. Ignores members already present.
+
+        Args:
+            key: Redis set key.
+            *members: One or more string members to add.
+
+        Returns:
+            Number of new members added (not counting already-present members).
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            result = await client.sadd(key, *members)  # type: ignore[misc]
+            return cast("int", result)
+        except RedisError as exc:
+            logger.error("Redis SADD failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(f"Redis SADD failed for key '{key}': {exc}") from exc
+
+    async def srem(self, key: str, *members: str) -> int:
+        """Remove one or more members from a set.
+
+        Args:
+            key: Redis set key.
+            *members: One or more string members to remove.
+
+        Returns:
+            Number of members that were removed (ignores missing members).
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            result = await client.srem(key, *members)  # type: ignore[misc]
+            return cast("int", result)
+        except RedisError as exc:
+            logger.error("Redis SREM failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(f"Redis SREM failed for key '{key}': {exc}") from exc
+
+    async def smembers(self, key: str) -> set[str]:
+        """Return all members of a set.
+
+        Args:
+            key: Redis set key.
+
+        Returns:
+            Set of string members; empty set if key does not exist.
+
+        Raises:
+            RedisUnavailableError: If Redis is unreachable.
+        """
+        try:
+            client = self._require_client()
+            result = await client.smembers(key)  # type: ignore[misc]
+            return cast("set[str]", result)
+        except RedisError as exc:
+            logger.error("Redis SMEMBERS failed", extra={"key": key, "error": str(exc)})
+            raise RedisUnavailableError(f"Redis SMEMBERS failed for key '{key}': {exc}") from exc
