@@ -30,7 +30,11 @@ _STALE_DROP_THRESHOLD_S = 10.0
 _ERROR_BODY_MAX_CHARS = 300  # Max response body chars to log on non-200
 
 # Polymarket API blocks requests with the default Python aiohttp User-Agent (returns 403).
-_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"}
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"
+    )
+}
 
 
 @dataclass

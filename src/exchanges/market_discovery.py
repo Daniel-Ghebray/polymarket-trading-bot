@@ -25,7 +25,11 @@ import aiohttp
 from src.core.signal_engine import ContractSpec
 
 # Polymarket API blocks requests with the default Python aiohttp User-Agent (returns 403).
-_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"}
+_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"
+    )
+}
 
 logger = logging.getLogger(__name__)
 

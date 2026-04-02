@@ -348,12 +348,10 @@ class EdgeValidator:
 
         resolution_dt: datetime | None = None
         if spec.resolution_time_iso:
-            try:
+            with contextlib.suppress(ValueError, AttributeError):
                 resolution_dt = datetime.fromisoformat(
                     spec.resolution_time_iso.replace("Z", "+00:00")
                 )
-            except (ValueError, AttributeError):
-                pass
 
         try:
             await self._supabase.execute(
