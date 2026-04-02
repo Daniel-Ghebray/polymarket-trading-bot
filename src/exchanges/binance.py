@@ -183,15 +183,17 @@ class BinanceFeed:
         """
         logger.info("Connecting to Binance WebSocket", extra={"url": self._ws_url})
 
-        async with aiohttp.ClientSession() as session:
-            async with session.ws_connect(
+        async with (
+            aiohttp.ClientSession() as session,
+            session.ws_connect(
                 self._ws_url,
                 heartbeat=self._heartbeat_timeout_s,
-            ) as ws:
-                logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
+            ) as ws,
+        ):
+            logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
 
-                async for update in self._iterate_messages(ws):
-                    await self._on_price_update(update)
+            async for update in self._iterate_messages(ws):
+                await self._on_price_update(update)
 
     async def _iterate_messages(
         self, ws: aiohttp.ClientWebSocketResponse
