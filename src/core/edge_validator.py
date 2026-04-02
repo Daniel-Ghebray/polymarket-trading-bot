@@ -31,6 +31,11 @@ from src.alerts.telegram import AlertLevel, TelegramAlerter
 from src.config.settings import Settings
 from src.core.signal_engine import ContractSpec, EdgeSignal, SignalEngine
 from src.exchanges.binance import BinanceFeed, BinancePriceUpdate
+from src.exchanges.market_discovery import (
+    ROTATION_BUFFER_S,
+    discover_btc_contracts,
+    seconds_until_next_5m_boundary,
+)
 from src.exchanges.polymarket import ContractPrice, PolymarketFeed
 from src.storage.redis_client import RedisClient, RedisUnavailableError
 from src.storage.supabase_client import SupabaseClient, SupabaseUnavailableError
@@ -185,12 +190,54 @@ class EdgeValidator:
             )
 
     async def _run_loops(self) -> None:
-        """Launch Polymarket polling and Binance WebSocket concurrently."""
+        """Launch Polymarket polling, Binance WebSocket, and rotation task."""
         await self._poly_feed.start()
+        rotation_task = asyncio.create_task(self._rotation_loop(), name="contract-rotation")
         try:
             await self._binance_feed.start()
         finally:
+            rotation_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await rotation_task
             await self._poly_feed.stop()
+
+    async def _rotation_loop(self) -> None:
+        """Re-discover contracts at each 5-minute window boundary.
+
+        Sleeps until the next 5m boundary plus a small buffer (to allow
+        the Gamma API time to index the new market), then re-discovers and
+        hot-swaps contracts without restarting any feed.
+        """
+        while True:
+            sleep_s = seconds_until_next_5m_boundary() + ROTATION_BUFFER_S
+            logger.debug("Next contract rotation in %.0fs", sleep_s)
+            await asyncio.sleep(sleep_s)
+            await self._rotate_contracts()
+
+    async def _rotate_contracts(self) -> None:
+        """Fetch new period contracts and hot-swap them into all components.
+
+        On failure the existing contract set is kept so observations
+        continue uninterrupted until the next rotation attempt.
+        """
+        logger.info("Rotating contracts to new period window")
+        try:
+            new_contracts = await discover_btc_contracts(
+                gamma_base_url=self._settings.gamma_api_url,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Contract rotation failed", extra={"error": str(exc)})
+            return
+
+        if not new_contracts:
+            logger.warning("Rotation: no new contracts found, keeping current set")
+            return
+
+        self._contracts = new_contracts
+        token_ids = [c.token_id for c in new_contracts]
+        self._poly_feed.update_token_ids(token_ids)
+        self._signal_engine.update_contracts(new_contracts)
+        logger.info("Contracts rotated", extra={"count": len(new_contracts)})
 
     async def _on_price_update(self, update: BinancePriceUpdate) -> None:
         """Handle a single Binance price update.
@@ -299,6 +346,15 @@ class EdgeValidator:
         time_to_res = (spec.resolution_timestamp_ms - now_ms) / 60_000.0
         poly_latency_ms = now_ms - cached.fetched_at_ms
 
+        resolution_dt: datetime | None = None
+        if spec.resolution_time_iso:
+            try:
+                resolution_dt = datetime.fromisoformat(
+                    spec.resolution_time_iso.replace("Z", "+00:00")
+                )
+            except (ValueError, AttributeError):
+                pass
+
         try:
             await self._supabase.execute(
                 _INSERT_OBSERVATION,
@@ -307,7 +363,7 @@ class EdgeValidator:
                 self._session_id,  # $3
                 signal.market_id,  # $4
                 spec.market_question,  # $5
-                spec.resolution_time_iso or None,  # $6
+                resolution_dt,  # $6 — datetime or None (asyncpg requires datetime, not str)
                 round(time_to_res, 2),  # $7
                 signal.binance_price,  # $8
                 signal.binance_timestamp_ms,  # $9
@@ -439,25 +495,14 @@ def build_contracts_from_env(settings: Settings) -> list[ContractSpec]:
     Expects TARGET_MARKETS to be a comma-separated list of strings in the
     format: "{token_id}:{market_id}:{strike_price}:{resolution_ms}:{question}"
 
-    For development/testing, returns a placeholder spec if TARGET_MARKETS
-    is empty, so the validator can run and test connectivity.
-
     Args:
         settings: Application settings containing target_markets.
 
     Returns:
-        List of ContractSpec objects to monitor.
+        List of ContractSpec objects to monitor, or empty list if none set.
     """
-    raw_markets = settings.target_markets
-    if not raw_markets:
-        logger.warning(
-            "TARGET_MARKETS not set — no contracts to monitor. "
-            "Set TARGET_MARKETS in .env to start observing real edges."
-        )
-        return []
-
     specs: list[ContractSpec] = []
-    for entry in raw_markets:
+    for entry in settings.target_markets:
         try:
             parts = entry.split(":", 4)
             token_id, market_id, strike_str, res_ms_str, question = parts
@@ -476,5 +521,39 @@ def build_contracts_from_env(settings: Settings) -> list[ContractSpec]:
                 "Failed to parse TARGET_MARKETS entry",
                 extra={"entry": entry, "error": str(exc)},
             )
-
     return specs
+
+
+async def discover_and_build_contracts(settings: Settings) -> list[ContractSpec]:
+    """Return contracts from TARGET_MARKETS, or auto-discover via Gamma API.
+
+    If TARGET_MARKETS is set in the environment, parses those entries
+    directly (fast path, no network call). If TARGET_MARKETS is empty,
+    queries the Gamma API to find active BTC price contracts with short
+    resolution times (up to discovery_max_resolution_hours).
+
+    Args:
+        settings: Application settings.
+
+    Returns:
+        List of ContractSpec objects to monitor. Empty list means the
+        validator will run but produce no observations.
+    """
+    if settings.target_markets:
+        logger.info(
+            "Using TARGET_MARKETS from environment",
+            extra={"count": len(settings.target_markets)},
+        )
+        return build_contracts_from_env(settings)
+
+    logger.info(
+        "TARGET_MARKETS not set — querying Gamma API for active BTC contracts",
+        extra={"gamma_url": settings.gamma_api_url},
+    )
+    contracts = await discover_btc_contracts(gamma_base_url=settings.gamma_api_url)
+    if not contracts:
+        logger.warning(
+            "Auto-discovery found no contracts. "
+            "Set TARGET_MARKETS in .env to monitor specific contracts."
+        )
+    return contracts

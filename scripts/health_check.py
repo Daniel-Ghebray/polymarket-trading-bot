@@ -20,8 +20,17 @@ import logging
 import os
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 import aiohttp
+from dotenv import load_dotenv
+
+# Load .env from the project root before reading any env vars
+load_dotenv(Path(__file__).parent.parent / ".env")
 
 # Allow imports from project root
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -32,8 +41,8 @@ from src.storage.supabase_client import SupabaseClient, SupabaseUnavailableError
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s  %(message)s")
 
-_BINANCE_PING_URL = "https://api.binance.com/api/v3/ping"
-_POLYMARKET_HEALTH_URL = "https://clob.polymarket.com/health"
+_BINANCE_PING_URL = "https://api.binance.us/api/v3/ping"
+_POLYMARKET_HEALTH_URL = "https://clob.polymarket.com/"
 _HTTP_TIMEOUT_S = 10
 
 

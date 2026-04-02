@@ -7,12 +7,16 @@ Connection is pooled and kept alive for the bot session lifetime.
 All failures are logged and raised — callers decide how to handle them.
 """
 
+from __future__ import annotations
+
 import logging
-from collections.abc import Sequence
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import asyncpg
 from asyncpg import Connection, Pool, PostgresError, Record
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +65,7 @@ class SupabaseClient:
                 min_size=_POOL_MIN_SIZE,
                 max_size=_POOL_MAX_SIZE,
                 command_timeout=_POOL_COMMAND_TIMEOUT_S,
+                statement_cache_size=0,  # required for Supabase PgBouncer (transaction mode)
             )
             # Verify connectivity with a lightweight query
             await self.fetch_one("SELECT 1 AS alive")

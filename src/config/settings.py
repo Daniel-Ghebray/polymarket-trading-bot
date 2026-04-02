@@ -104,9 +104,14 @@ class Settings(BaseSettings):
     edge_validator_log_to_file: bool = True  # Backup logging to local file
     polymarket_stale_price_alert_s: float = 5.0  # Alert if cache older than 5s
     polymarket_stale_price_max_s: float = 10.0  # Drop price if older than 10s
-    binance_ws_url: str = "wss://stream.binance.com:9443/ws"  # Binance WS base
+    binance_ws_url: str = "wss://stream.binance.us:9443/ws"  # Binance WS base (US endpoint)
     polymarket_clob_url: str = "https://clob.polymarket.com"  # Polymarket CLOB
     target_markets: list[str] = []  # Polymarket market IDs to monitor
+
+    # === Market Discovery (used when TARGET_MARKETS is not set) ===
+    gamma_api_url: str = "https://gamma-api.polymarket.com"  # Gamma API base
+    discovery_max_resolution_hours: float = 4.0  # Only discover markets resolving within 4h
+    discovery_min_liquidity_usd: float = 100.0  # Skip markets with < $100 liquidity
 
     model_config = {
         "env_file": ".env",

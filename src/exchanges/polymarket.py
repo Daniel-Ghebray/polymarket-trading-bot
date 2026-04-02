@@ -27,6 +27,10 @@ logger = logging.getLogger(__name__)
 _REQUEST_TIMEOUT_S = 5.0
 _STALE_ALERT_THRESHOLD_S = 5.0
 _STALE_DROP_THRESHOLD_S = 10.0
+_ERROR_BODY_MAX_CHARS = 300  # Max response body chars to log on non-200
+
+# Polymarket API blocks requests with the default Python aiohttp User-Agent (returns 403).
+_HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"}
 
 
 @dataclass
@@ -180,6 +184,25 @@ class PolymarketFeed:
         """
         return dict(self._cache)
 
+    def update_token_ids(self, new_ids: list[str]) -> None:
+        """Replace the list of monitored token IDs.
+
+        Safe to call while the polling loop is running — asyncio is
+        single-threaded so there is no data race. Cache entries for
+        tokens no longer in new_ids are evicted immediately.
+
+        Args:
+            new_ids: Replacement list of Polymarket outcome token IDs.
+        """
+        removed = set(self._token_ids) - set(new_ids)
+        self._token_ids = list(new_ids)
+        for token_id in removed:
+            self._cache.pop(token_id, None)
+        logger.info(
+            "Polymarket token list updated",
+            extra={"new_count": len(new_ids), "evicted": len(removed)},
+        )
+
     async def fetch_market_info(self, condition_id: str) -> MarketInfo | None:
         """Fetch metadata for a market by its condition ID.
 
@@ -193,7 +216,7 @@ class PolymarketFeed:
         try:
             timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S)
             async with (
-                aiohttp.ClientSession(timeout=timeout) as session,
+                aiohttp.ClientSession(timeout=timeout, headers=_HEADERS) as session,
                 session.get(url) as resp,
             ):
                 if resp.status != 200:  # noqa: PLR2004
@@ -218,7 +241,7 @@ class PolymarketFeed:
         sequentially and then sleeps for poll_interval_s.
         """
         timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with aiohttp.ClientSession(timeout=timeout, headers=_HEADERS) as session:
             while self._running:
                 start = time.monotonic()
                 for token_id in self._token_ids:
@@ -230,13 +253,17 @@ class PolymarketFeed:
                 await asyncio.sleep(sleep_s)
 
     async def _fetch_and_cache(self, session: aiohttp.ClientSession, token_id: str) -> None:
-        """Fetch order book for one token and update the cache.
+        """Fetch the midpoint price for one token and update the cache.
+
+        Uses GET /midpoint?token_id=... (public, no auth required).
+        The /book endpoint has a known stale-data issue (returns ghost
+        state 0.99/0.01); /midpoint is the accurate alternative.
 
         Args:
             session: Shared aiohttp session for connection reuse.
             token_id: Polymarket outcome token ID to fetch.
         """
-        url = f"{self._base_url}/book"
+        url = f"{self._base_url}/midpoint"
         fetch_start_ms = int(time.time() * 1000)
         try:
             async with session.get(url, params={"token_id": token_id}) as resp:
@@ -245,55 +272,66 @@ class PolymarketFeed:
                     await asyncio.sleep(2.0)
                     return
                 if resp.status != 200:  # noqa: PLR2004
+                    body = (await resp.text())[:_ERROR_BODY_MAX_CHARS]
                     logger.warning(
-                        "Polymarket book fetch non-200",
-                        extra={"status": resp.status, "token_id": token_id},
+                        "Polymarket midpoint fetch non-200 [status=%s token=%s body=%s]",
+                        resp.status,
+                        token_id[:20],
+                        body[:100],
                     )
                     return
                 data = await resp.json()
-                price = self._parse_book(token_id, data, fetch_start_ms)
+                price = self._parse_midpoint(token_id, data, fetch_start_ms)
                 if price is not None:
                     self._cache[token_id] = price
         except (aiohttp.ClientError, ValueError) as exc:
             logger.error(
-                "Polymarket fetch failed",
-                extra={"token_id": token_id, "error": str(exc)},
+                "Polymarket midpoint fetch failed",
+                extra={"token_id": token_id[:20], "error": str(exc)},
             )
 
-    def _parse_book(
+    def _parse_midpoint(
         self, token_id: str, data: dict[str, Any], fetched_at_ms: int
     ) -> ContractPrice | None:
-        """Parse a raw order book response into a ContractPrice.
+        """Parse a /midpoint response into a ContractPrice.
+
+        The /midpoint endpoint returns {"mid": "0.65"} where mid is a
+        string-encoded float. best_bid and best_ask are both set to the
+        midpoint — sufficient for observation mode. For live trading,
+        upgrade to /price?side=BUY and /price?side=SELL for the spread.
 
         Args:
-            token_id: Token ID this book belongs to.
-            data: Raw JSON dict from the /book endpoint.
+            token_id: Token ID this midpoint belongs to.
+            data: Raw JSON dict from the /midpoint endpoint.
             fetched_at_ms: Timestamp when the fetch was initiated.
 
         Returns:
-            ContractPrice if parsing succeeds, None otherwise.
+            ContractPrice if parsing succeeds, None if mid is missing/null.
         """
         try:
-            bids: list[dict[str, Any]] = data.get("bids", [])
-            asks: list[dict[str, Any]] = data.get("asks", [])
-            best_bid = float(bids[0]["price"]) if bids else 0.0
-            best_ask = float(asks[0]["price"]) if asks else 1.0
-            mid_price = round((best_bid + best_ask) / 2, 8)
+            raw_mid = data.get("mid")
+            if raw_mid is None:
+                logger.debug(
+                    "Midpoint is null (market inactive or expired)",
+                    extra={"token_id": token_id[:20]},
+                )
+                return None
+            mid = round(float(raw_mid), 8)
             existing = self._cache.get(token_id)
             return ContractPrice(
                 token_id=token_id,
-                market_id=data.get("market", ""),
+                market_id=existing.market_id if existing else "",
                 market_question=existing.market_question if existing else "",
-                best_bid=best_bid,
-                best_ask=best_ask,
-                mid_price=mid_price,
+                best_bid=mid,
+                best_ask=mid,
+                mid_price=mid,
                 fetched_at_ms=fetched_at_ms,
                 resolution_time=existing.resolution_time if existing else "",
             )
-        except (KeyError, IndexError, ValueError, TypeError) as exc:
+        except (ValueError, TypeError) as exc:
             logger.warning(
-                "Failed to parse Polymarket book",
-                extra={"token_id": token_id, "error": str(exc)},
+                "Failed to parse Polymarket midpoint",
+                extra={"token_id": token_id[:20], "error": str(exc)},
             )
             return None
 

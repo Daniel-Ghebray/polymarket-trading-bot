@@ -34,12 +34,17 @@ import logging
 import os
 import signal
 import sys
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).parent.parent / ".env")
 
 # Allow imports from project root regardless of working directory
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.config.settings import get_settings
-from src.core.edge_validator import EdgeValidator, build_contracts_from_env
+from src.core.edge_validator import EdgeValidator, discover_and_build_contracts
 
 _LOG_FORMAT = "%(asctime)s.%(msecs)03d  %(levelname)-8s  %(name)s  %(message)s"
 _LOG_DATE_FMT = "%H:%M:%S"
@@ -65,12 +70,19 @@ def _configure_logging(level: str) -> None:
 def _install_signal_handlers(loop: asyncio.AbstractEventLoop, stop_event: asyncio.Event) -> None:
     """Register SIGINT and SIGTERM handlers to trigger a clean shutdown.
 
+    Uses loop.add_signal_handler on Unix; falls back to signal.signal on Windows
+    (which does not support the asyncio signal API).
+
     Args:
         loop: The running event loop.
         stop_event: Event that the validator waits on; set to begin shutdown.
     """
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, lambda: stop_event.set())
+    if sys.platform == "win32":
+        # Windows: use the stdlib signal module; SIGTERM is not available on Windows
+        signal.signal(signal.SIGINT, lambda *_: loop.call_soon_threadsafe(stop_event.set))
+    else:
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, lambda: stop_event.set())
 
 
 async def _run(stop_event: asyncio.Event) -> None:
@@ -87,12 +99,11 @@ async def _run(stop_event: asyncio.Event) -> None:
     logger = logging.getLogger(__name__)
     logger.info("Loading settings and building contract list...")
 
-    contracts = build_contracts_from_env(settings)
+    contracts = await discover_and_build_contracts(settings)
     if not contracts:
         logger.warning(
-            "No contracts configured. "
-            "Set TARGET_MARKETS to monitor specific Polymarket contracts. "
-            "Validator will connect but produce no observations."
+            "No contracts to monitor. "
+            "Set TARGET_MARKETS in .env or ensure Gamma API returns active BTC markets."
         )
 
     validator = EdgeValidator(settings=settings, contracts=contracts)

@@ -83,15 +83,21 @@ def calculate_true_probability(
     time_to_resolution_minutes: float,
     volatility: float = 0.02,
 ) -> float:
-    """Calculate the true probability that price stays above strike at resolution.
+    """Calculate the true probability that price is above strike at resolution.
 
     Uses a simplified Black-Scholes digital option model. Maps the
     distance from the strike (in volatility units) to a probability via
     the standard normal CDF approximation.
 
+    For Polymarket "Up/Down" markets (resolved by Chainlink Data Streams),
+    strike_price should be the BTC/USD opening price at the start of the
+    period. The function then returns P(price_at_resolution >= opening_price),
+    i.e. the true probability that the market resolves UP.
+
     Args:
         current_price: Current asset price (e.g. BTC/USDT from Binance).
-        strike_price: Contract strike price (the threshold to beat).
+        strike_price: Opening price of the period (for Up/Down markets) or
+            a fixed threshold (for "above $X" markets).
         time_to_resolution_minutes: Minutes until contract resolves.
         volatility: Short-term annualised-equivalent vol fraction (default 0.02).
 
@@ -138,10 +144,11 @@ def compute_edge(
 
     Returns:
         Tuple of (edge_size, edge_direction, above_min_threshold, above_log_threshold).
-        edge_direction is "YES" if true_prob > market_prob, else "NO".
+        edge_direction is "UP" if true_prob > market_prob (favour the UP/YES
+        side), else "DOWN". For "above $X" markets UP/DOWN map to YES/NO.
     """
     edge_size = round(abs(true_prob - market_prob), 4)
-    edge_direction = "YES" if true_prob > market_prob else "NO"
+    edge_direction = "UP" if true_prob > market_prob else "DOWN"
     above_min = edge_size >= min_edge_threshold
     above_log = edge_size >= observation_log_threshold
     return edge_size, edge_direction, above_min, above_log
@@ -264,6 +271,18 @@ class SignalEngine:
             signals.append(signal)
 
         return signals
+
+    def update_contracts(self, new_contracts: list[ContractSpec]) -> None:
+        """Replace the active contract set for the current period.
+
+        Safe to call from the rotation loop while process_price is running —
+        asyncio is single-threaded so assignment is atomic.
+
+        Args:
+            new_contracts: Replacement list of ContractSpec objects.
+        """
+        self._contracts = new_contracts
+        logger.info("Signal engine contracts updated", extra={"count": len(new_contracts)})
 
     @staticmethod
     def _minutes_to_resolution(resolution_timestamp_ms: int, now_ms: int) -> float:

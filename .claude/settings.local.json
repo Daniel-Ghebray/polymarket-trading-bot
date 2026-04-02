@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(taskkill /F /IM python.exe)",
+      "Bash(ssh:*)",
+      "Bash(scp:*)"
+    ]
+  }
+}
