@@ -195,10 +195,18 @@ class ReconnectionManager:
     async def start_monitoring(self) -> None:
         """Start the heartbeat check loop as a background asyncio task.
 
-        Idempotent — calling when already running is a no-op.
+        Clears stale heartbeat keys from any previous session so the monitor
+        does not fire on startup based on old timestamps. Idempotent — calling
+        when already running is a no-op.
         """
         if self._running:
             return
+        for name in self._feeds:
+            try:
+                await self._redis.delete(_KEY_LAST_MSG.format(name=name))
+                await self._redis.delete(_KEY_STATUS.format(name=name))
+            except RedisUnavailableError:
+                pass
         self._running = True
         self._monitor_task = asyncio.create_task(self._monitor_loop())
         logger.info(
@@ -422,10 +430,11 @@ class ReconnectionManager:
                     attempt_number=attempt + 1,
                     downtime_seconds=downtime_s,
                 )
-                await self._telegram.send(
-                    f"{feed_name} reconnected after {downtime_s:.0f}s downtime",
-                    AlertLevel.INFO,
-                )
+                if downtime_s >= self._settings.rc_min_alert_downtime_s:
+                    await self._telegram.send(
+                        f"{feed_name} reconnected after {downtime_s:.0f}s downtime",
+                        AlertLevel.INFO,
+                    )
                 return True
 
             except Exception as exc:

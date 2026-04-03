@@ -311,18 +311,30 @@ class TestReconnectionBackoff:
         status = await fake_redis.get(_KEY_STATUS.format(name="binance_btc"))
         assert status == _STATUS_CONNECTED
 
-    async def test_telegram_sent_on_reconnect(
+    async def test_telegram_sent_on_reconnect_above_threshold(
         self, manager: ReconnectionManager, mock_telegram: AsyncMock
     ) -> None:
+        """Telegram fires when downtime >= rc_min_alert_downtime_s (60s)."""
         manager.register_feed(_make_feed("binance_btc"))
 
         with patch("asyncio.sleep", new_callable=AsyncMock):
-            await manager._reconnect_feed("binance_btc", time.time() - 5)
+            await manager._reconnect_feed("binance_btc", time.time() - 120)
 
         mock_telegram.send.assert_called()
         call_msg = mock_telegram.send.call_args[0][0]
         assert "binance_btc" in call_msg
         assert "reconnected" in call_msg.lower()
+
+    async def test_telegram_suppressed_on_short_reconnect(
+        self, manager: ReconnectionManager, mock_telegram: AsyncMock
+    ) -> None:
+        """Telegram is suppressed when downtime < rc_min_alert_downtime_s (60s)."""
+        manager.register_feed(_make_feed("binance_btc"))
+
+        with patch("asyncio.sleep", new_callable=AsyncMock):
+            await manager._reconnect_feed("binance_btc", time.time() - 5)
+
+        mock_telegram.send.assert_not_called()
 
     async def test_backoff_attempt_0_waits_1s(self, manager: ReconnectionManager) -> None:
         """Attempt 0 (first try) → wait min(2^0, 60) = 1s."""
