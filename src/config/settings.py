@@ -91,9 +91,9 @@ class Settings(BaseSettings):
     cb_velocity_per_minute: int = 10
     cb_velocity_per_hour: int = 50
     cb_velocity_reset_seconds: int = 900  # 15 min auto-reset
-    cb_loss_hourly_pct: float = 0.02
-    cb_loss_daily_pct: float = 0.05
-    cb_loss_total_pct: float = 0.10
+    cb_loss_hourly_pct: float = 0.10  # Paper: 10% ($500/hr on $5k) — loosened for paper testing
+    cb_loss_daily_pct: float = 0.15  # Paper: 15% ($750/day on $5k)
+    cb_loss_total_pct: float = 0.25  # Paper: 25% ($1250 drawdown on $5k)
     cb_accuracy_threshold: float = 0.30
     cb_accuracy_window: int = 20
     cb_latency_ms: float = 500.0
