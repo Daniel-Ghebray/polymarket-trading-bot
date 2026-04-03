@@ -161,6 +161,15 @@ class Settings(BaseSettings):
     rc_uptime_alert_threshold: float = 0.99      # Alert if feed uptime < 99% today
     rc_data_freshness_tolerance_s: float = 2.0   # Max acceptable age of first post-reconnect msg
 
+    # === Paper Trading (Concern PT) ===
+    pt_enabled: bool = True                       # Master switch for paper trading
+    pt_taker_fee: float = 0.072                   # Polymarket taker fee (7.2%)
+    pt_signal_check_interval_s: float = 0.1       # Signal detection cycle interval
+    pt_resolution_check_interval_s: float = 1.0   # Expired position check interval
+    pt_trade_alert_enabled: bool = True           # Telegram per-trade alerts
+    pt_daily_summary_enabled: bool = True         # Daily summary at midnight UTC
+    pt_max_concurrent_positions: int = 10         # Max open positions at once
+
     # === Order State Management (Concern 8) ===
     os_confirmation_poll_interval_s: float = 2.0  # Poll every 2s for confirmation
     os_confirmation_timeout_s: float = 30.0  # Expire PENDING after 30s
