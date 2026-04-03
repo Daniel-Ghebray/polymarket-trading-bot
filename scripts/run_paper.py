@@ -110,7 +110,9 @@ async def _run(stop_event: asyncio.Event) -> None:
 
     # Infrastructure clients
     redis = RedisClient(url=settings.redis_url)
+    await redis.connect()
     supabase = SupabaseClient(dsn=settings.database_url)
+    await supabase.connect()
     telegram = TelegramAlerter(
         token=settings.telegram_bot_token,
         chat_id=settings.telegram_chat_id,
