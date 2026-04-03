@@ -155,45 +155,6 @@
     /* ── Loading / empty ─────────────────────────────────────── */
     .empty { color: var(--muted); font-size: 13px; padding: 20px; text-align: center; }
 
-    /* ── Settings modal ──────────────────────────────────────── */
-    .modal-overlay {
-      display: none; position: fixed; inset: 0;
-      background: rgba(0,0,0,.6); backdrop-filter: blur(3px);
-      z-index: 200; align-items: center; justify-content: center;
-    }
-    .modal-overlay.open { display: flex; }
-    .modal {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 28px 32px;
-      width: 480px;
-      max-width: calc(100vw - 32px);
-    }
-    .modal h3 { font-size: 16px; margin-bottom: 20px; }
-    .field { margin-bottom: 16px; }
-    .field label { display: block; font-size: 12px; color: var(--muted);
-                   margin-bottom: 6px; text-transform: uppercase; letter-spacing: .5px; }
-    .field input {
-      width: 100%; background: var(--bg); border: 1px solid var(--border);
-      border-radius: 6px; color: var(--text); padding: 9px 12px; font-size: 13px;
-      font-family: monospace;
-    }
-    .field input:focus { outline: none; border-color: var(--blue); }
-    .field .hint { font-size: 11px; color: var(--muted); margin-top: 5px; }
-    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
-    button.btn-primary {
-      background: var(--accent); border: none; color: #fff;
-      border-radius: 6px; padding: 8px 20px; font-size: 13px; font-weight: 600;
-      cursor: pointer;
-    }
-    button.btn-primary:hover { background: #388bfd; }
-    button.btn-cancel {
-      background: none; border: 1px solid var(--border); color: var(--muted);
-      border-radius: 6px; padding: 8px 16px; font-size: 13px; cursor: pointer;
-    }
-    button.btn-cancel:hover { color: var(--text); }
-
     /* ── Error banner ────────────────────────────────────────── */
     #error-banner {
       display: none; background: rgba(248,81,73,.1); border: 1px solid var(--red);
@@ -204,27 +165,6 @@
 </head>
 <body>
 
-<!-- ── Settings modal ──────────────────────────────────────── -->
-<div class="modal-overlay" id="settings-modal">
-  <div class="modal">
-    <h3>⚙️ Dashboard Configuration</h3>
-    <div class="field">
-      <label>Supabase Project URL</label>
-      <input type="text" id="cfg-url" placeholder="https://xxxx.supabase.co" />
-      <div class="hint">Found in Supabase → Project Settings → API → Project URL</div>
-    </div>
-    <div class="field">
-      <label>Supabase Anon Key</label>
-      <input type="text" id="cfg-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
-      <div class="hint">Found in Supabase → Project Settings → API → anon public key</div>
-    </div>
-    <div class="modal-actions">
-      <button class="btn-cancel" id="modal-cancel">Cancel</button>
-      <button class="btn-primary" id="modal-save">Save &amp; Connect</button>
-    </div>
-  </div>
-</div>
-
 <!-- ── Header ──────────────────────────────────────────────── -->
 <header>
   <h1>🤖 Polymarket Bot — <span>Paper Trading</span></h1>
@@ -233,7 +173,6 @@
     <span id="refresh-label">Last updated: <span id="last-updated">—</span></span>
     <span id="countdown">30s</span>
     <button class="icon-btn" id="refresh-btn" title="Refresh now">↺ Refresh</button>
-    <button class="icon-btn" id="settings-btn" title="Configure">⚙ Config</button>
   </div>
 </header>
 
@@ -311,51 +250,18 @@
 </main>
 
 <script>
-// ── Config ──────────────────────────────────────────────────
-const CFG_KEY = 'pmbot_dashboard_cfg';
-
-function loadConfig() {
-  try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch { return {}; }
-}
-function saveConfig(cfg) {
-  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
-}
-function hasConfig() {
-  const c = loadConfig();
-  return c.url && c.key;
-}
-
-// ── Modal ────────────────────────────────────────────────────
-const modal    = document.getElementById('settings-modal');
-const cfgUrl   = document.getElementById('cfg-url');
-const cfgKey   = document.getElementById('cfg-key');
-
-function openModal() {
-  const c = loadConfig();
-  cfgUrl.value = c.url || '';
-  cfgKey.value = c.key || '';
-  modal.classList.add('open');
-}
-function closeModal() { modal.classList.remove('open'); }
-
-document.getElementById('settings-btn').onclick = openModal;
-document.getElementById('modal-cancel').onclick  = closeModal;
-document.getElementById('modal-save').onclick = () => {
-  const url = cfgUrl.value.trim().replace(/\/$/, '');
-  const key = cfgKey.value.trim();
-  if (!url || !key) { alert('Both fields are required.'); return; }
-  saveConfig({ url, key });
-  closeModal();
-  refresh();
-};
+// ── Supabase credentials ─────────────────────────────────────
+const SUPABASE_URL = 'https://oofilpqxzajhpdrrquey.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9vZmlscHF4emFqaHBkcnJxdWV5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ0MTM5NjgsImV4cCI6MjA4OTk4OTk2OH0.roI29Haa_3sXUKP2T-uOYEMoVvB-HNwNCprk8jo-lHs';
 
 // ── Supabase REST helper ─────────────────────────────────────
 async function query(table, params = '') {
-  const { url, key } = loadConfig();
-  const resp = await fetch(`${url}/rest/v1/${table}?${params}`, {
-    headers: { apikey: key, Authorization: `Bearer ${key}`,
-               'Content-Type': 'application/json',
-               Prefer: 'return=representation' },
+  const resp = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${params}`, {
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      'Content-Type': 'application/json',
+    },
   });
   if (!resp.ok) {
     const body = await resp.text();
@@ -375,13 +281,11 @@ function clearError() { errorBanner.style.display = 'none'; }
 // ── Formatters ───────────────────────────────────────────────
 function fmtPnl(v) {
   if (v == null) return '—';
-  const s = v >= 0 ? `+$${v.toFixed(2)}` : `-$${Math.abs(v).toFixed(2)}`;
-  return s;
+  return v >= 0 ? `+$${v.toFixed(2)}` : `-$${Math.abs(v).toFixed(2)}`;
 }
 function fmtTime(iso) {
   if (!iso) return '—';
-  const d = new Date(iso);
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 function fmtPct(v) { return v != null ? `${(v * 100).toFixed(1)}%` : '—'; }
 
@@ -391,17 +295,13 @@ let pnlChart = null;
 function renderPnlChart(outcomes) {
   const sorted = [...outcomes].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   let running = 0;
-  const labels = [];
-  const data   = [];
+  const labels = ['Start'];
+  const data   = [0];
   sorted.forEach(r => {
     running += (r.pnl_usd || 0);
     labels.push(fmtTime(r.created_at));
     data.push(+running.toFixed(4));
   });
-
-  // Prepend zero point
-  labels.unshift('Start');
-  data.unshift(0);
 
   const color = data[data.length - 1] >= 0 ? '#3fb950' : '#f85149';
   const ctx = document.getElementById('pnl-chart').getContext('2d');
@@ -435,9 +335,7 @@ function renderPnlChart(outcomes) {
           borderWidth: 1,
           titleColor: '#8b949e',
           bodyColor: '#e6edf3',
-          callbacks: {
-            label: ctx => ` ${fmtPnl(ctx.parsed.y)}`,
-          },
+          callbacks: { label: ctx => ` ${fmtPnl(ctx.parsed.y)}` },
         },
       },
       scales: {
@@ -457,21 +355,19 @@ function renderPnlChart(outcomes) {
 
 // ── Metrics ──────────────────────────────────────────────────
 function renderMetrics(outcomes, skips) {
-  const total = outcomes.reduce((s, r) => s + (r.pnl_usd || 0), 0);
-  const wins  = outcomes.filter(r => r.signal_was_correct).length;
-  const wr    = outcomes.length ? wins / outcomes.length : null;
-  const edges = outcomes.map(r => r.edge_at_detection).filter(Boolean);
-  const avgEdge = edges.length ? edges.reduce((s, v) => s + v, 0) / edges.length : null;
-  const holds = outcomes.map(r => r.hold_time_minutes).filter(v => v != null);
-  const avgHold = holds.length ? holds.reduce((s, v) => s + v, 0) / holds.length : null;
+  const total    = outcomes.reduce((s, r) => s + (r.pnl_usd || 0), 0);
+  const wins     = outcomes.filter(r => r.signal_was_correct).length;
+  const wr       = outcomes.length ? wins / outcomes.length : null;
+  const edges    = outcomes.map(r => r.edge_at_detection).filter(Boolean);
+  const avgEdge  = edges.length ? edges.reduce((s, v) => s + v, 0) / edges.length : null;
+  const holds    = outcomes.map(r => r.hold_time_minutes).filter(v => v != null);
+  const avgHold  = holds.length ? holds.reduce((s, v) => s + v, 0) / holds.length : null;
 
-  // P&L card
   const pnlEl = document.getElementById('m-pnl');
   pnlEl.textContent = fmtPnl(total);
   pnlEl.className = 'card-value ' + (total >= 0 ? 'green' : 'red');
   document.getElementById('m-pnl-sub').textContent = `${outcomes.length} resolved`;
 
-  // Win rate
   const wrEl = document.getElementById('m-wr');
   wrEl.textContent = wr != null ? `${(wr * 100).toFixed(1)}%` : '—';
   wrEl.className = 'card-value ' + (wr == null ? '' : wr >= 0.5 ? 'green' : 'red');
@@ -504,9 +400,8 @@ function renderTrades(outcomes) {
     const pnlClass = pnl == null ? '' : pnl >= 0 ? 'green' : 'red';
     const result = won == null
       ? '<span class="badge badge-open">OPEN</span>'
-      : won
-        ? '<span class="badge badge-win">WIN</span>'
-        : '<span class="badge badge-loss">LOSS</span>';
+      : won ? '<span class="badge badge-win">WIN</span>'
+            : '<span class="badge badge-loss">LOSS</span>';
     return `<tr>
       <td class="mono">${fmtTime(r.created_at)}</td>
       <td>${r.side === 'YES'
@@ -556,15 +451,13 @@ function renderSkips(skips) {
 
 // ── Safety metrics ────────────────────────────────────────────
 function renderSafety(outcomes, skips) {
-  // Derive CB status from skip presence
   const cbHalted = skips.some(r => r.skip_reason === 'circuit_breaker_halted'
                                    && (Date.now() - new Date(r.created_at)) < 120_000);
   const cbEl = document.getElementById('s-cb');
   cbEl.textContent = cbHalted ? 'HALTED' : 'TRADING';
   cbEl.className = 'safety-val ' + (cbHalted ? 'red' : 'green');
 
-  // Hourly & daily P&L from outcomes in the last hour / today UTC
-  const nowMs  = Date.now();
+  const nowMs = Date.now();
   const hourAgo = nowMs - 3_600_000;
   const midnightUtc = new Date();
   midnightUtc.setUTCHours(0, 0, 0, 0);
@@ -584,7 +477,6 @@ function renderSafety(outcomes, skips) {
   dEl.textContent = fmtPnl(dailyPnl);
   dEl.className = 'safety-val ' + (dailyPnl >= 0 ? 'green' : 'red');
 
-  // Accuracy over last 20 resolved trades
   const last20 = outcomes
     .filter(r => r.signal_was_correct != null)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
@@ -596,28 +488,23 @@ function renderSafety(outcomes, skips) {
   accEl.textContent = acc != null ? `${(acc * 100).toFixed(0)}%` : '—';
   accEl.className = 'safety-val ' + (acc == null ? '' : acc >= 0.5 ? 'green' : 'red');
 
-  // Open exposure (sum of unresolved)
   const openSize = outcomes
     .filter(r => r.signal_was_correct == null)
     .reduce((s, r) => s + (r.position_size_usd || 0), 0);
   document.getElementById('s-exp').textContent = `$${openSize.toFixed(0)}`;
 
-  // Unique sessions
   const sessions = new Set(outcomes.map(r => r.session_id).filter(Boolean));
   document.getElementById('s-sess').textContent = sessions.size || '—';
 }
 
 // ── Main fetch & render ──────────────────────────────────────
 async function refresh() {
-  if (!hasConfig()) { openModal(); return; }
   clearError();
-
   const dot = document.getElementById('status-dot');
   dot.className = '';
 
   try {
     const LIMIT = 500;
-
     const [outcomes, skips] = await Promise.all([
       query('trade_logs',
         `event_type=eq.outcome&select=created_at,session_id,market_id,side,entry_price,` +
@@ -665,11 +552,7 @@ document.getElementById('refresh-btn').onclick = () => {
 };
 
 // ── Boot ─────────────────────────────────────────────────────
-if (!hasConfig()) {
-  openModal();
-} else {
-  refresh();
-}
+refresh();
 startCountdown();
 </script>
 </body>
