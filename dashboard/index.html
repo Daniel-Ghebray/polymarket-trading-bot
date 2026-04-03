@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polymarket Bot — Paper Trading Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #0d1117;
+      --surface:   #161b22;
+      --border:    #30363d;
+      --text:      #e6edf3;
+      --muted:     #8b949e;
+      --green:     #3fb950;
+      --red:       #f85149;
+      --yellow:    #d29922;
+      --blue:      #58a6ff;
+      --purple:    #bc8cff;
+      --accent:    #1f6feb;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, monospace;
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    header h1 { font-size: 16px; font-weight: 600; letter-spacing: .3px; }
+    header h1 span { color: var(--blue); }
+    .header-right { display: flex; align-items: center; gap: 16px; }
+    #status-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--muted); display: inline-block;
+    }
+    #status-dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    #status-dot.error { background: var(--red); }
+    #refresh-label { color: var(--muted); font-size: 12px; }
+    #countdown { color: var(--blue); font-size: 12px; min-width: 28px; text-align: right; }
+    button.icon-btn {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 13px;
+      transition: color .15s, border-color .15s;
+    }
+    button.icon-btn:hover { color: var(--text); border-color: var(--blue); }
+
+    /* ── Main layout ─────────────────────────────────────────── */
+    main { max-width: 1400px; margin: 0 auto; padding: 24px; }
+    section { margin-bottom: 28px; }
+    h2 { font-size: 13px; font-weight: 600; color: var(--muted);
+         text-transform: uppercase; letter-spacing: .8px; margin-bottom: 14px; }
+
+    /* ── Metric cards ────────────────────────────────────────── */
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    .card-label { font-size: 11px; color: var(--muted); text-transform: uppercase;
+                  letter-spacing: .6px; margin-bottom: 8px; }
+    .card-value { font-size: 26px; font-weight: 700; line-height: 1; }
+    .card-sub   { font-size: 11px; color: var(--muted); margin-top: 5px; }
+    .green { color: var(--green); }
+    .red   { color: var(--red); }
+    .blue  { color: var(--blue); }
+    .yellow { color: var(--yellow); }
+    .purple { color: var(--purple); }
+
+    /* ── Chart ───────────────────────────────────────────────── */
+    .chart-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .chart-wrap canvas { max-height: 260px; }
+
+    /* ── Two-col row ─────────────────────────────────────────── */
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 900px) { .row2 { grid-template-columns: 1fr; } }
+
+    /* ── Table ───────────────────────────────────────────────── */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead th {
+      background: #1c2128;
+      padding: 10px 14px;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+    }
+    tbody tr { border-bottom: 1px solid var(--border); transition: background .1s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #1c2128; }
+    tbody td { padding: 9px 14px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 4px;
+      font-size: 11px; font-weight: 600; letter-spacing: .4px;
+    }
+    .badge-yes  { background: rgba(63,185,80,.15);  color: var(--green); }
+    .badge-no   { background: rgba(248,81,73,.15);  color: var(--red); }
+    .badge-win  { background: rgba(63,185,80,.15);  color: var(--green); }
+    .badge-loss { background: rgba(248,81,73,.15);  color: var(--red); }
+    .badge-open { background: rgba(88,166,255,.15); color: var(--blue); }
+    .mono { font-family: monospace; }
+
+    /* ── Skip reasons ────────────────────────────────────────── */
+    .skip-list { display: flex; flex-direction: column; gap: 8px; }
+    .skip-row { display: flex; align-items: center; gap: 10px; }
+    .skip-label { width: 200px; font-size: 12px; color: var(--muted); flex-shrink: 0; }
+    .skip-bar-wrap { flex: 1; background: #1c2128; border-radius: 4px; height: 8px; }
+    .skip-bar { height: 8px; border-radius: 4px; background: var(--accent); }
+    .skip-count { font-size: 12px; color: var(--text); min-width: 40px; text-align: right; }
+
+    /* ── Safety ──────────────────────────────────────────────── */
+    .safety-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+    .safety-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .safety-label { font-size: 11px; color: var(--muted); text-transform: uppercase;
+                    letter-spacing: .6px; margin-bottom: 6px; }
+    .safety-val { font-size: 18px; font-weight: 700; }
+
+    /* ── Loading / empty ─────────────────────────────────────── */
+    .empty { color: var(--muted); font-size: 13px; padding: 20px; text-align: center; }
+
+    /* ── Settings modal ──────────────────────────────────────── */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,.6); backdrop-filter: blur(3px);
+      z-index: 200; align-items: center; justify-content: center;
+    }
+    .modal-overlay.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px 32px;
+      width: 480px;
+      max-width: calc(100vw - 32px);
+    }
+    .modal h3 { font-size: 16px; margin-bottom: 20px; }
+    .field { margin-bottom: 16px; }
+    .field label { display: block; font-size: 12px; color: var(--muted);
+                   margin-bottom: 6px; text-transform: uppercase; letter-spacing: .5px; }
+    .field input {
+      width: 100%; background: var(--bg); border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text); padding: 9px 12px; font-size: 13px;
+      font-family: monospace;
+    }
+    .field input:focus { outline: none; border-color: var(--blue); }
+    .field .hint { font-size: 11px; color: var(--muted); margin-top: 5px; }
+    .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
+    button.btn-primary {
+      background: var(--accent); border: none; color: #fff;
+      border-radius: 6px; padding: 8px 20px; font-size: 13px; font-weight: 600;
+      cursor: pointer;
+    }
+    button.btn-primary:hover { background: #388bfd; }
+    button.btn-cancel {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 6px; padding: 8px 16px; font-size: 13px; cursor: pointer;
+    }
+    button.btn-cancel:hover { color: var(--text); }
+
+    /* ── Error banner ────────────────────────────────────────── */
+    #error-banner {
+      display: none; background: rgba(248,81,73,.1); border: 1px solid var(--red);
+      border-radius: 8px; padding: 12px 16px; color: var(--red);
+      font-size: 13px; margin-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ── Settings modal ──────────────────────────────────────── -->
+<div class="modal-overlay" id="settings-modal">
+  <div class="modal">
+    <h3>⚙️ Dashboard Configuration</h3>
+    <div class="field">
+      <label>Supabase Project URL</label>
+      <input type="text" id="cfg-url" placeholder="https://xxxx.supabase.co" />
+      <div class="hint">Found in Supabase → Project Settings → API → Project URL</div>
+    </div>
+    <div class="field">
+      <label>Supabase Anon Key</label>
+      <input type="text" id="cfg-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
+      <div class="hint">Found in Supabase → Project Settings → API → anon public key</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="modal-cancel">Cancel</button>
+      <button class="btn-primary" id="modal-save">Save &amp; Connect</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Header ──────────────────────────────────────────────── -->
+<header>
+  <h1>🤖 Polymarket Bot — <span>Paper Trading</span></h1>
+  <div class="header-right">
+    <span id="status-dot"></span>
+    <span id="refresh-label">Last updated: <span id="last-updated">—</span></span>
+    <span id="countdown">30s</span>
+    <button class="icon-btn" id="refresh-btn" title="Refresh now">↺ Refresh</button>
+    <button class="icon-btn" id="settings-btn" title="Configure">⚙ Config</button>
+  </div>
+</header>
+
+<!-- ── Main ────────────────────────────────────────────────── -->
+<main>
+  <div id="error-banner"></div>
+
+  <!-- Metric cards -->
+  <section>
+    <h2>Session Overview</h2>
+    <div class="cards" id="metric-cards">
+      <div class="card"><div class="card-label">Total P&amp;L</div><div class="card-value" id="m-pnl">—</div><div class="card-sub" id="m-pnl-sub"></div></div>
+      <div class="card"><div class="card-label">Win Rate</div><div class="card-value" id="m-wr">—</div><div class="card-sub" id="m-wr-sub"></div></div>
+      <div class="card"><div class="card-label">Trades</div><div class="card-value blue" id="m-trades">—</div><div class="card-sub" id="m-trades-sub"></div></div>
+      <div class="card"><div class="card-label">Avg Edge</div><div class="card-value purple" id="m-edge">—</div><div class="card-sub" id="m-edge-sub"></div></div>
+      <div class="card"><div class="card-label">Avg Hold</div><div class="card-value yellow" id="m-hold">—</div><div class="card-sub" id="m-hold-sub"></div></div>
+      <div class="card"><div class="card-label">Signals Skipped</div><div class="card-value" id="m-skips" style="color:var(--muted)">—</div><div class="card-sub" id="m-skips-sub"></div></div>
+    </div>
+  </section>
+
+  <!-- Cumulative P&L chart -->
+  <section>
+    <h2>Cumulative P&amp;L</h2>
+    <div class="chart-wrap">
+      <canvas id="pnl-chart"></canvas>
+    </div>
+  </section>
+
+  <!-- Trade table + Skip reasons side by side -->
+  <div class="row2">
+    <section>
+      <h2>Recent Trades</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Side</th>
+              <th>Edge</th>
+              <th>Size</th>
+              <th>Entry</th>
+              <th>Result</th>
+              <th>P&amp;L</th>
+            </tr>
+          </thead>
+          <tbody id="trades-tbody">
+            <tr><td colspan="7" class="empty">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Skip Reasons</h2>
+      <div class="chart-wrap" style="padding:20px 20px 16px">
+        <div id="skip-list" class="skip-list">
+          <div class="empty">Loading…</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Safety status -->
+  <section>
+    <h2>Safety Systems</h2>
+    <div class="safety-grid" id="safety-grid">
+      <div class="safety-item"><div class="safety-label">Circuit Breaker</div><div class="safety-val" id="s-cb">—</div></div>
+      <div class="safety-item"><div class="safety-label">Hourly P&amp;L</div><div class="safety-val" id="s-hourly">—</div></div>
+      <div class="safety-item"><div class="safety-label">Daily P&amp;L</div><div class="safety-val" id="s-daily">—</div></div>
+      <div class="safety-item"><div class="safety-label">Open Exposure</div><div class="safety-val" id="s-exp">—</div></div>
+      <div class="safety-item"><div class="safety-label">Accuracy (last 20)</div><div class="safety-val" id="s-acc">—</div></div>
+      <div class="safety-item"><div class="safety-label">Sessions Today</div><div class="safety-val blue" id="s-sess">—</div></div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ── Config ──────────────────────────────────────────────────
+const CFG_KEY = 'pmbot_dashboard_cfg';
+
+function loadConfig() {
+  try { return JSON.parse(localStorage.getItem(CFG_KEY)) || {}; } catch { return {}; }
+}
+function saveConfig(cfg) {
+  localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+}
+function hasConfig() {
+  const c = loadConfig();
+  return c.url && c.key;
+}
+
+// ── Modal ────────────────────────────────────────────────────
+const modal    = document.getElementById('settings-modal');
+const cfgUrl   = document.getElementById('cfg-url');
+const cfgKey   = document.getElementById('cfg-key');
+
+function openModal() {
+  const c = loadConfig();
+  cfgUrl.value = c.url || '';
+  cfgKey.value = c.key || '';
+  modal.classList.add('open');
+}
+function closeModal() { modal.classList.remove('open'); }
+
+document.getElementById('settings-btn').onclick = openModal;
+document.getElementById('modal-cancel').onclick  = closeModal;
+document.getElementById('modal-save').onclick = () => {
+  const url = cfgUrl.value.trim().replace(/\/$/, '');
+  const key = cfgKey.value.trim();
+  if (!url || !key) { alert('Both fields are required.'); return; }
+  saveConfig({ url, key });
+  closeModal();
+  refresh();
+};
+
+// ── Supabase REST helper ─────────────────────────────────────
+async function query(table, params = '') {
+  const { url, key } = loadConfig();
+  const resp = await fetch(`${url}/rest/v1/${table}?${params}`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}`,
+               'Content-Type': 'application/json',
+               Prefer: 'return=representation' },
+  });
+  if (!resp.ok) {
+    const body = await resp.text();
+    throw new Error(`Supabase ${resp.status}: ${body}`);
+  }
+  return resp.json();
+}
+
+// ── Error banner ─────────────────────────────────────────────
+const errorBanner = document.getElementById('error-banner');
+function showError(msg) {
+  errorBanner.textContent = `⚠️  ${msg}`;
+  errorBanner.style.display = 'block';
+}
+function clearError() { errorBanner.style.display = 'none'; }
+
+// ── Formatters ───────────────────────────────────────────────
+function fmtPnl(v) {
+  if (v == null) return '—';
+  const s = v >= 0 ? `+$${v.toFixed(2)}` : `-$${Math.abs(v).toFixed(2)}`;
+  return s;
+}
+function fmtTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+function fmtPct(v) { return v != null ? `${(v * 100).toFixed(1)}%` : '—'; }
+
+// ── Chart instance ───────────────────────────────────────────
+let pnlChart = null;
+
+function renderPnlChart(outcomes) {
+  const sorted = [...outcomes].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  let running = 0;
+  const labels = [];
+  const data   = [];
+  sorted.forEach(r => {
+    running += (r.pnl_usd || 0);
+    labels.push(fmtTime(r.created_at));
+    data.push(+running.toFixed(4));
+  });
+
+  // Prepend zero point
+  labels.unshift('Start');
+  data.unshift(0);
+
+  const color = data[data.length - 1] >= 0 ? '#3fb950' : '#f85149';
+  const ctx = document.getElementById('pnl-chart').getContext('2d');
+
+  if (pnlChart) { pnlChart.destroy(); }
+  pnlChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Cumulative P&L ($)',
+        data,
+        borderColor: color,
+        backgroundColor: color + '18',
+        borderWidth: 2,
+        pointRadius: data.length > 50 ? 0 : 3,
+        pointHoverRadius: 5,
+        fill: true,
+        tension: 0.3,
+      }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#161b22',
+          borderColor: '#30363d',
+          borderWidth: 1,
+          titleColor: '#8b949e',
+          bodyColor: '#e6edf3',
+          callbacks: {
+            label: ctx => ` ${fmtPnl(ctx.parsed.y)}`,
+          },
+        },
+      },
+      scales: {
+        x: {
+          ticks: { color: '#8b949e', maxTicksLimit: 10, font: { size: 11 } },
+          grid: { color: '#21262d' },
+        },
+        y: {
+          ticks: { color: '#8b949e', font: { size: 11 },
+                   callback: v => (v >= 0 ? '+$' : '-$') + Math.abs(v).toFixed(0) },
+          grid: { color: '#21262d' },
+        },
+      },
+    },
+  });
+}
+
+// ── Metrics ──────────────────────────────────────────────────
+function renderMetrics(outcomes, skips) {
+  const total = outcomes.reduce((s, r) => s + (r.pnl_usd || 0), 0);
+  const wins  = outcomes.filter(r => r.signal_was_correct).length;
+  const wr    = outcomes.length ? wins / outcomes.length : null;
+  const edges = outcomes.map(r => r.edge_at_detection).filter(Boolean);
+  const avgEdge = edges.length ? edges.reduce((s, v) => s + v, 0) / edges.length : null;
+  const holds = outcomes.map(r => r.hold_time_minutes).filter(v => v != null);
+  const avgHold = holds.length ? holds.reduce((s, v) => s + v, 0) / holds.length : null;
+
+  // P&L card
+  const pnlEl = document.getElementById('m-pnl');
+  pnlEl.textContent = fmtPnl(total);
+  pnlEl.className = 'card-value ' + (total >= 0 ? 'green' : 'red');
+  document.getElementById('m-pnl-sub').textContent = `${outcomes.length} resolved`;
+
+  // Win rate
+  const wrEl = document.getElementById('m-wr');
+  wrEl.textContent = wr != null ? `${(wr * 100).toFixed(1)}%` : '—';
+  wrEl.className = 'card-value ' + (wr == null ? '' : wr >= 0.5 ? 'green' : 'red');
+  document.getElementById('m-wr-sub').textContent = `${wins}W / ${outcomes.length - wins}L`;
+
+  document.getElementById('m-trades').textContent = outcomes.length;
+  document.getElementById('m-trades-sub').textContent = `${wins} wins`;
+
+  document.getElementById('m-edge').textContent = avgEdge != null ? fmtPct(avgEdge) : '—';
+  document.getElementById('m-edge-sub').textContent = `across ${edges.length} trades`;
+
+  document.getElementById('m-hold').textContent = avgHold != null ? `${avgHold.toFixed(1)}m` : '—';
+  document.getElementById('m-hold-sub').textContent = 'avg hold time';
+
+  document.getElementById('m-skips').textContent = skips.length;
+  document.getElementById('m-skips-sub').textContent = 'signals filtered';
+}
+
+// ── Trades table ─────────────────────────────────────────────
+function renderTrades(outcomes) {
+  const tbody = document.getElementById('trades-tbody');
+  if (!outcomes.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="empty">No trades yet</td></tr>';
+    return;
+  }
+  const sorted = [...outcomes].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  tbody.innerHTML = sorted.slice(0, 50).map(r => {
+    const won = r.signal_was_correct;
+    const pnl = r.pnl_usd;
+    const pnlClass = pnl == null ? '' : pnl >= 0 ? 'green' : 'red';
+    const result = won == null
+      ? '<span class="badge badge-open">OPEN</span>'
+      : won
+        ? '<span class="badge badge-win">WIN</span>'
+        : '<span class="badge badge-loss">LOSS</span>';
+    return `<tr>
+      <td class="mono">${fmtTime(r.created_at)}</td>
+      <td>${r.side === 'YES'
+        ? '<span class="badge badge-yes">YES</span>'
+        : '<span class="badge badge-no">NO</span>'}</td>
+      <td>${r.edge_at_detection != null ? fmtPct(r.edge_at_detection) : '—'}</td>
+      <td>$${r.position_size_usd != null ? (+r.position_size_usd).toFixed(0) : '—'}</td>
+      <td class="mono">${r.entry_price != null ? (+r.entry_price).toFixed(3) : '—'}</td>
+      <td>${result}</td>
+      <td class="${pnlClass}">${fmtPnl(pnl)}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Skip reasons ─────────────────────────────────────────────
+function renderSkips(skips) {
+  const el = document.getElementById('skip-list');
+  if (!skips.length) {
+    el.innerHTML = '<div class="empty">No skips recorded</div>';
+    return;
+  }
+  const counts = {};
+  skips.forEach(r => { const k = r.skip_reason || 'unknown'; counts[k] = (counts[k] || 0) + 1; });
+  const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  const max = sorted[0][1];
+
+  const LABELS = {
+    circuit_breaker_halted: 'Circuit Breaker',
+    duplicate_order:        'Duplicate Order',
+    exposure_cap:           'Exposure Cap',
+    exposure_limit:         'Concurrent Cap',
+    edge_below_threshold:   'Edge Too Low',
+    rate_limited:           'Rate Limited',
+    daily_loss_limit:       'Daily Loss Limit',
+    position_sizer_blocked: 'Position Sizer',
+  };
+
+  el.innerHTML = sorted.map(([reason, count]) => `
+    <div class="skip-row">
+      <div class="skip-label">${LABELS[reason] || reason}</div>
+      <div class="skip-bar-wrap">
+        <div class="skip-bar" style="width:${(count / max * 100).toFixed(1)}%"></div>
+      </div>
+      <div class="skip-count">${count.toLocaleString()}</div>
+    </div>`).join('');
+}
+
+// ── Safety metrics ────────────────────────────────────────────
+function renderSafety(outcomes, skips) {
+  // Derive CB status from skip presence
+  const cbHalted = skips.some(r => r.skip_reason === 'circuit_breaker_halted'
+                                   && (Date.now() - new Date(r.created_at)) < 120_000);
+  const cbEl = document.getElementById('s-cb');
+  cbEl.textContent = cbHalted ? 'HALTED' : 'TRADING';
+  cbEl.className = 'safety-val ' + (cbHalted ? 'red' : 'green');
+
+  // Hourly & daily P&L from outcomes in the last hour / today UTC
+  const nowMs  = Date.now();
+  const hourAgo = nowMs - 3_600_000;
+  const midnightUtc = new Date();
+  midnightUtc.setUTCHours(0, 0, 0, 0);
+
+  const hourlyPnl = outcomes
+    .filter(r => new Date(r.created_at) >= hourAgo)
+    .reduce((s, r) => s + (r.pnl_usd || 0), 0);
+  const dailyPnl = outcomes
+    .filter(r => new Date(r.created_at) >= midnightUtc)
+    .reduce((s, r) => s + (r.pnl_usd || 0), 0);
+
+  const hEl = document.getElementById('s-hourly');
+  hEl.textContent = fmtPnl(hourlyPnl);
+  hEl.className = 'safety-val ' + (hourlyPnl >= 0 ? 'green' : 'red');
+
+  const dEl = document.getElementById('s-daily');
+  dEl.textContent = fmtPnl(dailyPnl);
+  dEl.className = 'safety-val ' + (dailyPnl >= 0 ? 'green' : 'red');
+
+  // Accuracy over last 20 resolved trades
+  const last20 = outcomes
+    .filter(r => r.signal_was_correct != null)
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .slice(0, 20);
+  const acc = last20.length
+    ? last20.filter(r => r.signal_was_correct).length / last20.length
+    : null;
+  const accEl = document.getElementById('s-acc');
+  accEl.textContent = acc != null ? `${(acc * 100).toFixed(0)}%` : '—';
+  accEl.className = 'safety-val ' + (acc == null ? '' : acc >= 0.5 ? 'green' : 'red');
+
+  // Open exposure (sum of unresolved)
+  const openSize = outcomes
+    .filter(r => r.signal_was_correct == null)
+    .reduce((s, r) => s + (r.position_size_usd || 0), 0);
+  document.getElementById('s-exp').textContent = `$${openSize.toFixed(0)}`;
+
+  // Unique sessions
+  const sessions = new Set(outcomes.map(r => r.session_id).filter(Boolean));
+  document.getElementById('s-sess').textContent = sessions.size || '—';
+}
+
+// ── Main fetch & render ──────────────────────────────────────
+async function refresh() {
+  if (!hasConfig()) { openModal(); return; }
+  clearError();
+
+  const dot = document.getElementById('status-dot');
+  dot.className = '';
+
+  try {
+    const LIMIT = 500;
+
+    const [outcomes, skips] = await Promise.all([
+      query('trade_logs',
+        `event_type=eq.outcome&select=created_at,session_id,market_id,side,entry_price,` +
+        `position_size_usd,edge_at_detection,pnl_usd,signal_was_correct,hold_time_minutes,` +
+        `resolution&order=created_at.desc&limit=${LIMIT}`),
+      query('trade_logs',
+        `event_type=eq.skip&select=skip_reason,created_at&order=created_at.desc&limit=${LIMIT}`),
+    ]);
+
+    renderMetrics(outcomes, skips);
+    renderPnlChart(outcomes);
+    renderTrades(outcomes);
+    renderSkips(skips);
+    renderSafety(outcomes, skips);
+
+    dot.className = 'live';
+    document.getElementById('last-updated').textContent = new Date().toLocaleTimeString();
+  } catch (err) {
+    dot.className = 'error';
+    showError(err.message);
+    console.error(err);
+  }
+}
+
+// ── Auto-refresh countdown ───────────────────────────────────
+let secondsLeft = 30;
+let timer = null;
+
+function startCountdown() {
+  clearInterval(timer);
+  secondsLeft = 30;
+  timer = setInterval(() => {
+    secondsLeft -= 1;
+    document.getElementById('countdown').textContent = secondsLeft + 's';
+    if (secondsLeft <= 0) {
+      secondsLeft = 30;
+      refresh();
+    }
+  }, 1000);
+}
+
+document.getElementById('refresh-btn').onclick = () => {
+  startCountdown();
+  refresh();
+};
+
+// ── Boot ─────────────────────────────────────────────────────
+if (!hasConfig()) {
+  openModal();
+} else {
+  refresh();
+}
+startCountdown();
+</script>
+</body>
+</html>
