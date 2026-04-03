@@ -9,17 +9,17 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     :root {
-      --bg:        #0d1117;
-      --surface:   #161b22;
-      --border:    #30363d;
-      --text:      #e6edf3;
-      --muted:     #8b949e;
-      --green:     #3fb950;
-      --red:       #f85149;
-      --yellow:    #d29922;
-      --blue:      #58a6ff;
-      --purple:    #bc8cff;
-      --accent:    #1f6feb;
+      --bg:      #0d1117;
+      --surface: #161b22;
+      --border:  #30363d;
+      --text:    #e6edf3;
+      --muted:   #8b949e;
+      --green:   #3fb950;
+      --red:     #f85149;
+      --yellow:  #d29922;
+      --blue:    #58a6ff;
+      --purple:  #bc8cff;
+      --accent:  #1f6feb;
     }
 
     body {
@@ -31,7 +31,7 @@
       min-height: 100vh;
     }
 
-    /* ── Header ─────────────────────────────────────────────── */
+    /* ── Header ─────────────────────────────────────────── */
     header {
       background: var(--surface);
       border-bottom: 1px solid var(--border);
@@ -39,18 +39,16 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      position: sticky;
-      top: 0;
-      z-index: 100;
+      position: sticky; top: 0; z-index: 100;
     }
-    header h1 { font-size: 16px; font-weight: 600; letter-spacing: .3px; }
+    header h1 { font-size: 16px; font-weight: 600; }
     header h1 span { color: var(--blue); }
     .header-right { display: flex; align-items: center; gap: 16px; }
     #status-dot {
       width: 8px; height: 8px; border-radius: 50%;
       background: var(--muted); display: inline-block;
     }
-    #status-dot.live { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    #status-dot.live  { background: var(--green); box-shadow: 0 0 6px var(--green); }
     #status-dot.error { background: var(--red); }
     #refresh-label { color: var(--muted); font-size: 12px; }
     #countdown { color: var(--blue); font-size: 12px; min-width: 28px; text-align: right; }
@@ -61,61 +59,118 @@
     }
     button.icon-btn:hover { color: var(--text); border-color: var(--blue); }
 
-    /* ── Main layout ─────────────────────────────────────────── */
+    /* ── Layout ─────────────────────────────────────────── */
     main { max-width: 1400px; margin: 0 auto; padding: 24px; }
     section { margin-bottom: 28px; }
-    h2 { font-size: 13px; font-weight: 600; color: var(--muted);
-         text-transform: uppercase; letter-spacing: .8px; margin-bottom: 14px; }
+    h2 {
+      font-size: 12px; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .8px; margin-bottom: 14px;
+    }
 
-    /* ── Metric cards ────────────────────────────────────────── */
-    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+    /* ── Status banner ──────────────────────────────────── */
+    #cb-banner {
+      border-radius: 12px;
+      padding: 20px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+      border: 1px solid;
+      transition: background .3s, border-color .3s;
+    }
+    #cb-banner.trading {
+      background: rgba(63,185,80,.08);
+      border-color: rgba(63,185,80,.3);
+    }
+    #cb-banner.halted {
+      background: rgba(248,81,73,.08);
+      border-color: rgba(248,81,73,.4);
+    }
+    #cb-banner-left { display: flex; align-items: center; gap: 16px; }
+    #cb-icon { font-size: 28px; line-height: 1; }
+    #cb-status-text { font-size: 28px; font-weight: 800; letter-spacing: 1px; }
+    #cb-banner.trading  #cb-status-text { color: var(--green); }
+    #cb-banner.halted   #cb-status-text { color: var(--red); }
+    #cb-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    #cb-banner-right { text-align: right; }
+    #cb-time { font-size: 12px; color: var(--muted); }
+
+    /* ── Cards ──────────────────────────────────────────── */
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 14px; }
     .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 18px 20px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 18px 20px;
     }
     .card-label { font-size: 11px; color: var(--muted); text-transform: uppercase;
                   letter-spacing: .6px; margin-bottom: 8px; }
     .card-value { font-size: 26px; font-weight: 700; line-height: 1; }
     .card-sub   { font-size: 11px; color: var(--muted); margin-top: 5px; }
-    .green { color: var(--green); }
-    .red   { color: var(--red); }
-    .blue  { color: var(--blue); }
-    .yellow { color: var(--yellow); }
-    .purple { color: var(--purple); }
 
-    /* ── Chart ───────────────────────────────────────────────── */
+    /* ── Portfolio hero card ────────────────────────────── */
+    .portfolio-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 900px) { .portfolio-grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 500px) { .portfolio-grid { grid-template-columns: 1fr; } }
+    .card-hero { padding: 22px 24px; }
+    .card-hero .card-value { font-size: 36px; }
+
+    /* ── Perf row ───────────────────────────────────────── */
+    .perf-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+      gap: 14px;
+    }
+
+    /* ── Exposure bar ───────────────────────────────────── */
+    .exposure-wrap {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 20px 24px;
+    }
+    .exposure-header {
+      display: flex; justify-content: space-between;
+      align-items: baseline; margin-bottom: 12px;
+    }
+    .exposure-label { font-size: 13px; font-weight: 600; }
+    .exposure-numbers { font-size: 13px; color: var(--muted); }
+    .exposure-numbers span { color: var(--text); font-weight: 600; }
+    .bar-track {
+      background: #21262d; border-radius: 6px; height: 12px; overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%; border-radius: 6px;
+      background: linear-gradient(90deg, var(--accent), var(--blue));
+      transition: width .4s ease;
+    }
+    .bar-fill.high { background: linear-gradient(90deg, var(--yellow), var(--red)); }
+    .exposure-ticks {
+      display: flex; justify-content: space-between;
+      margin-top: 6px; font-size: 11px; color: var(--muted);
+    }
+
+    /* ── Chart ──────────────────────────────────────────── */
     .chart-wrap {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 20px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 20px;
     }
     .chart-wrap canvas { max-height: 260px; }
 
-    /* ── Two-col row ─────────────────────────────────────────── */
+    /* ── Two-col ────────────────────────────────────────── */
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     @media (max-width: 900px) { .row2 { grid-template-columns: 1fr; } }
 
-    /* ── Table ───────────────────────────────────────────────── */
+    /* ── Table ──────────────────────────────────────────── */
     .table-wrap {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; overflow: hidden;
     }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     thead th {
-      background: #1c2128;
-      padding: 10px 14px;
-      text-align: left;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: .6px;
-      color: var(--muted);
-      border-bottom: 1px solid var(--border);
+      background: #1c2128; padding: 10px 14px; text-align: left;
+      font-size: 11px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: .6px; color: var(--muted); border-bottom: 1px solid var(--border);
     }
     tbody tr { border-bottom: 1px solid var(--border); transition: background .1s; }
     tbody tr:last-child { border-bottom: none; }
@@ -129,71 +184,189 @@
     .badge-no   { background: rgba(248,81,73,.15);  color: var(--red); }
     .badge-win  { background: rgba(63,185,80,.15);  color: var(--green); }
     .badge-loss { background: rgba(248,81,73,.15);  color: var(--red); }
-    .badge-open { background: rgba(88,166,255,.15); color: var(--blue); }
     .mono { font-family: monospace; }
 
-    /* ── Skip reasons ────────────────────────────────────────── */
+    /* ── Skip bars ──────────────────────────────────────── */
     .skip-list { display: flex; flex-direction: column; gap: 8px; }
-    .skip-row { display: flex; align-items: center; gap: 10px; }
-    .skip-label { width: 200px; font-size: 12px; color: var(--muted); flex-shrink: 0; }
+    .skip-row  { display: flex; align-items: center; gap: 10px; }
+    .skip-label { width: 190px; font-size: 12px; color: var(--muted); flex-shrink: 0; }
     .skip-bar-wrap { flex: 1; background: #1c2128; border-radius: 4px; height: 8px; }
     .skip-bar { height: 8px; border-radius: 4px; background: var(--accent); }
-    .skip-count { font-size: 12px; color: var(--text); min-width: 40px; text-align: right; }
+    .skip-count { font-size: 12px; color: var(--text); min-width: 44px; text-align: right; }
 
-    /* ── Safety ──────────────────────────────────────────────── */
-    .safety-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+    /* ── Safety grid ────────────────────────────────────── */
+    .safety-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 14px; }
     .safety-item {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px 16px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px 16px;
     }
     .safety-label { font-size: 11px; color: var(--muted); text-transform: uppercase;
                     letter-spacing: .6px; margin-bottom: 6px; }
     .safety-val { font-size: 18px; font-weight: 700; }
 
-    /* ── Loading / empty ─────────────────────────────────────── */
-    .empty { color: var(--muted); font-size: 13px; padding: 20px; text-align: center; }
+    /* ── Colors ─────────────────────────────────────────── */
+    .green  { color: var(--green); }
+    .red    { color: var(--red); }
+    .blue   { color: var(--blue); }
+    .yellow { color: var(--yellow); }
+    .purple { color: var(--purple); }
+    .muted  { color: var(--muted); }
 
-    /* ── Error banner ────────────────────────────────────────── */
+    /* ── Misc ───────────────────────────────────────────── */
+    .empty { color: var(--muted); font-size: 13px; padding: 20px; text-align: center; }
     #error-banner {
       display: none; background: rgba(248,81,73,.1); border: 1px solid var(--red);
       border-radius: 8px; padding: 12px 16px; color: var(--red);
       font-size: 13px; margin-bottom: 20px;
     }
+    .divider { height: 1px; background: var(--border); margin: 4px 0 20px; }
   </style>
 </head>
 <body>
 
-<!-- ── Header ──────────────────────────────────────────────── -->
 <header>
   <h1>🤖 Polymarket Bot — <span>Paper Trading</span></h1>
   <div class="header-right">
     <span id="status-dot"></span>
-    <span id="refresh-label">Last updated: <span id="last-updated">—</span></span>
+    <span id="refresh-label">Updated: <span id="last-updated">—</span></span>
     <span id="countdown">30s</span>
-    <button class="icon-btn" id="refresh-btn" title="Refresh now">↺ Refresh</button>
+    <button class="icon-btn" id="refresh-btn">↺ Refresh</button>
   </div>
 </header>
 
-<!-- ── Main ────────────────────────────────────────────────── -->
 <main>
   <div id="error-banner"></div>
 
-  <!-- Metric cards -->
+  <!-- ── Circuit Breaker Banner ───────────────────────── -->
+  <div id="cb-banner" class="trading">
+    <div id="cb-banner-left">
+      <div id="cb-icon">🟢</div>
+      <div>
+        <div id="cb-status-text">TRADING</div>
+        <div id="cb-sub">All systems operational</div>
+      </div>
+    </div>
+    <div id="cb-banner-right">
+      <div id="cb-time"></div>
+    </div>
+  </div>
+
+  <!-- ── Portfolio ────────────────────────────────────── -->
   <section>
-    <h2>Session Overview</h2>
-    <div class="cards" id="metric-cards">
-      <div class="card"><div class="card-label">Total P&amp;L</div><div class="card-value" id="m-pnl">—</div><div class="card-sub" id="m-pnl-sub"></div></div>
-      <div class="card"><div class="card-label">Win Rate</div><div class="card-value" id="m-wr">—</div><div class="card-sub" id="m-wr-sub"></div></div>
-      <div class="card"><div class="card-label">Trades</div><div class="card-value blue" id="m-trades">—</div><div class="card-sub" id="m-trades-sub"></div></div>
-      <div class="card"><div class="card-label">Avg Edge</div><div class="card-value purple" id="m-edge">—</div><div class="card-sub" id="m-edge-sub"></div></div>
-      <div class="card"><div class="card-label">Avg Hold</div><div class="card-value yellow" id="m-hold">—</div><div class="card-sub" id="m-hold-sub"></div></div>
-      <div class="card"><div class="card-label">Signals Skipped</div><div class="card-value" id="m-skips" style="color:var(--muted)">—</div><div class="card-sub" id="m-skips-sub"></div></div>
+    <h2>Portfolio</h2>
+    <div class="portfolio-grid">
+      <div class="card card-hero">
+        <div class="card-label">Current Balance</div>
+        <div class="card-value" id="p-balance">—</div>
+        <div class="card-sub" id="p-balance-sub">Starting: $5,000.00</div>
+      </div>
+      <div class="card card-hero">
+        <div class="card-label">Net Profit / Loss</div>
+        <div class="card-value" id="p-pnl">—</div>
+        <div class="card-sub" id="p-pnl-pct"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Best Trade</div>
+        <div class="card-value green" id="p-best">—</div>
+        <div class="card-sub" id="p-best-sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Worst Trade</div>
+        <div class="card-value red" id="p-worst">—</div>
+        <div class="card-sub" id="p-worst-sub"></div>
+      </div>
     </div>
   </section>
 
-  <!-- Cumulative P&L chart -->
+  <!-- ── Today's Performance ──────────────────────────── -->
+  <section>
+    <h2>Today's Performance</h2>
+    <div class="perf-grid">
+      <div class="card">
+        <div class="card-label">Today's P&amp;L</div>
+        <div class="card-value" id="t-pnl">—</div>
+        <div class="card-sub" id="t-pnl-sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Trades Today</div>
+        <div class="card-value blue" id="t-trades">—</div>
+        <div class="card-sub" id="t-trades-sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Wins Today</div>
+        <div class="card-value green" id="t-wins">—</div>
+        <div class="card-sub" id="t-wins-sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Losses Today</div>
+        <div class="card-value red" id="t-losses">—</div>
+        <div class="card-sub" id="t-losses-sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Avg Win Size</div>
+        <div class="card-value green" id="t-avgwin">—</div>
+        <div class="card-sub">per winning trade</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Avg Loss Size</div>
+        <div class="card-value red" id="t-avgloss">—</div>
+        <div class="card-sub">per losing trade</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Exposure bar ──────────────────────────────────── -->
+  <section>
+    <div class="exposure-wrap">
+      <div class="exposure-header">
+        <div class="exposure-label">Open Exposure</div>
+        <div class="exposure-numbers">
+          <span id="exp-current">$0</span>
+          <span style="color:var(--muted)"> / $1,000 max</span>
+        </div>
+      </div>
+      <div class="bar-track">
+        <div class="bar-fill" id="exp-bar" style="width:0%"></div>
+      </div>
+      <div class="exposure-ticks">
+        <span>$0</span><span>$250</span><span>$500</span><span>$750</span><span>$1,000</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Session Overview ──────────────────────────────── -->
+  <section>
+    <h2>All-Time (clean sessions)</h2>
+    <div class="cards">
+      <div class="card">
+        <div class="card-label">Total Trades</div>
+        <div class="card-value blue" id="m-trades">—</div>
+        <div class="card-sub" id="m-trades-sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Win Rate</div>
+        <div class="card-value" id="m-wr">—</div>
+        <div class="card-sub" id="m-wr-sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Avg Edge</div>
+        <div class="card-value purple" id="m-edge">—</div>
+        <div class="card-sub" id="m-edge-sub"></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Avg Hold Time</div>
+        <div class="card-value yellow" id="m-hold">—</div>
+        <div class="card-sub">minutes</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Signals Skipped</div>
+        <div class="card-value muted" id="m-skips">—</div>
+        <div class="card-sub" id="m-skips-sub"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── P&L Chart ─────────────────────────────────────── -->
   <section>
     <h2>Cumulative P&amp;L</h2>
     <div class="chart-wrap">
@@ -201,7 +374,7 @@
     </div>
   </section>
 
-  <!-- Trade table + Skip reasons side by side -->
+  <!-- ── Trade Table + Skip Reasons ───────────────────── -->
   <div class="row2">
     <section>
       <h2>Recent Trades</h2>
@@ -209,13 +382,8 @@
         <table>
           <thead>
             <tr>
-              <th>Time</th>
-              <th>Side</th>
-              <th>Edge</th>
-              <th>Size</th>
-              <th>Entry</th>
-              <th>Result</th>
-              <th>P&amp;L</th>
+              <th>Time</th><th>Side</th><th>Edge</th>
+              <th>Size</th><th>Entry</th><th>Result</th><th>P&amp;L</th>
             </tr>
           </thead>
           <tbody id="trades-tbody">
@@ -235,199 +403,272 @@
     </section>
   </div>
 
-  <!-- Safety status -->
+  <!-- ── Safety Systems ───────────────────────────────── -->
   <section>
     <h2>Safety Systems</h2>
-    <div class="safety-grid" id="safety-grid">
+    <div class="safety-grid">
       <div class="safety-item"><div class="safety-label">Circuit Breaker</div><div class="safety-val" id="s-cb">—</div></div>
       <div class="safety-item"><div class="safety-label">Hourly P&amp;L</div><div class="safety-val" id="s-hourly">—</div></div>
       <div class="safety-item"><div class="safety-label">Daily P&amp;L</div><div class="safety-val" id="s-daily">—</div></div>
       <div class="safety-item"><div class="safety-label">Open Exposure</div><div class="safety-val" id="s-exp">—</div></div>
       <div class="safety-item"><div class="safety-label">Accuracy (last 20)</div><div class="safety-val" id="s-acc">—</div></div>
-      <div class="safety-item"><div class="safety-label">Sessions Today</div><div class="safety-val blue" id="s-sess">—</div></div>
+      <div class="safety-item"><div class="safety-label">Sessions (clean)</div><div class="safety-val blue" id="s-sess">—</div></div>
     </div>
   </section>
 </main>
 
 <script>
-// ── Supabase credentials ─────────────────────────────────────
-const SUPABASE_URL = 'https://oofilpqxzajhpdrrquey.supabase.co';
-const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9vZmlscHF4emFqaHBkcnJxdWV5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ0MTM5NjgsImV4cCI6MjA4OTk4OTk2OH0.roI29Haa_3sXUKP2T-uOYEMoVvB-HNwNCprk8jo-lHs';
+// ── Credentials ──────────────────────────────────────────────
+const SUPABASE_URL   = 'https://oofilpqxzajhpdrrquey.supabase.co';
+const SUPABASE_KEY   = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9vZmlscHF4emFqaHBkcnJxdWV5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ0MTM5NjgsImV4cCI6MjA4OTk4OTk2OH0.roI29Haa_3sXUKP2T-uOYEMoVvB-HNwNCprk8jo-lHs';
+const UPSTASH_URL    = 'https://bursting-marmoset-66747.upstash.io';
+const UPSTASH_TOKEN  = 'gQAAAAAAAQS7AAIncDE2Nzg1YTJlNTQ2Zjc0NDBmYTdhNzIyMTc5M2RhZWUzMHAxNjY3NDc';
 
-// ── Supabase REST helper ─────────────────────────────────────
-async function query(table, params = '') {
+// Only show trades from clean sessions (after duplicate-prevention fix)
+const CLEAN_FROM = '2026-04-03T07:15:00Z';
+const STARTING_CAPITAL = 5000;
+const MAX_EXPOSURE = 1000;
+
+// ── API helpers ──────────────────────────────────────────────
+async function sbQuery(table, params = '') {
   const resp = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${params}`, {
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json',
-    },
+    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
   });
-  if (!resp.ok) {
-    const body = await resp.text();
-    throw new Error(`Supabase ${resp.status}: ${body}`);
-  }
+  if (!resp.ok) throw new Error(`Supabase ${resp.status}: ${await resp.text()}`);
   return resp.json();
 }
 
-// ── Error banner ─────────────────────────────────────────────
-const errorBanner = document.getElementById('error-banner');
-function showError(msg) {
-  errorBanner.textContent = `⚠️  ${msg}`;
-  errorBanner.style.display = 'block';
+async function redisGet(key) {
+  const resp = await fetch(
+    `${UPSTASH_URL}/get/${encodeURIComponent(key)}`,
+    { headers: { Authorization: `Bearer ${UPSTASH_TOKEN}` } }
+  );
+  if (!resp.ok) return null;
+  const d = await resp.json();
+  return d.result;
 }
-function clearError() { errorBanner.style.display = 'none'; }
 
 // ── Formatters ───────────────────────────────────────────────
-function fmtPnl(v) {
-  if (v == null) return '—';
-  return v >= 0 ? `+$${v.toFixed(2)}` : `-$${Math.abs(v).toFixed(2)}`;
-}
-function fmtTime(iso) {
-  if (!iso) return '—';
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}
-function fmtPct(v) { return v != null ? `${(v * 100).toFixed(1)}%` : '—'; }
+const fmt$ = v => v == null ? '—'
+  : v >= 0 ? `+$${v.toFixed(2)}` : `-$${Math.abs(v).toFixed(2)}`;
+const fmtAbs$ = v => v == null ? '—' : `$${Math.abs(v).toFixed(2)}`;
+const fmtPct  = v => v != null ? `${(v * 100).toFixed(1)}%` : '—';
+const fmtTime = iso => iso
+  ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  : '—';
 
-// ── Chart instance ───────────────────────────────────────────
+function setCard(id, text, cls) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text;
+  if (cls) el.className = el.className.replace(/\b(green|red|blue|yellow|purple|muted)\b/g, '') + ' ' + cls;
+}
+
+// ── Error banner ─────────────────────────────────────────────
+const errEl = document.getElementById('error-banner');
+function showError(msg) { errEl.textContent = `⚠️  ${msg}`; errEl.style.display = 'block'; }
+function clearError()   { errEl.style.display = 'none'; }
+
+// ── CB Banner ────────────────────────────────────────────────
+function renderCbBanner(status, trippedBy) {
+  const banner = document.getElementById('cb-banner');
+  const icon   = document.getElementById('cb-icon');
+  const text   = document.getElementById('cb-status-text');
+  const sub    = document.getElementById('cb-sub');
+  const time   = document.getElementById('cb-time');
+
+  const halted = status === 'HALTED';
+  banner.className = halted ? 'halted' : 'trading';
+  icon.textContent  = halted ? '🔴' : '🟢';
+  text.textContent  = halted ? 'HALTED' : 'TRADING';
+  sub.textContent   = halted
+    ? `${(trippedBy || 'unknown').toUpperCase()} breaker tripped — manual reset required`
+    : 'All safety systems operational';
+  time.textContent  = `Live · ${new Date().toLocaleTimeString()}`;
+}
+
+// ── Chart ────────────────────────────────────────────────────
 let pnlChart = null;
 
 function renderPnlChart(outcomes) {
   const sorted = [...outcomes].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  let running = 0;
+  let run = 0;
   const labels = ['Start'];
   const data   = [0];
   sorted.forEach(r => {
-    running += (r.pnl_usd || 0);
+    run += (r.pnl_usd || 0);
     labels.push(fmtTime(r.created_at));
-    data.push(+running.toFixed(4));
+    data.push(+run.toFixed(4));
   });
 
-  const color = data[data.length - 1] >= 0 ? '#3fb950' : '#f85149';
-  const ctx = document.getElementById('pnl-chart').getContext('2d');
-
-  if (pnlChart) { pnlChart.destroy(); }
+  const last  = data[data.length - 1];
+  const color = last >= 0 ? '#3fb950' : '#f85149';
+  const ctx   = document.getElementById('pnl-chart').getContext('2d');
+  if (pnlChart) pnlChart.destroy();
   pnlChart = new Chart(ctx, {
     type: 'line',
-    data: {
-      labels,
-      datasets: [{
-        label: 'Cumulative P&L ($)',
-        data,
-        borderColor: color,
-        backgroundColor: color + '18',
-        borderWidth: 2,
-        pointRadius: data.length > 50 ? 0 : 3,
-        pointHoverRadius: 5,
-        fill: true,
-        tension: 0.3,
-      }],
-    },
+    data: { labels, datasets: [{
+      data, borderColor: color, backgroundColor: color + '15',
+      borderWidth: 2, pointRadius: data.length > 60 ? 0 : 3,
+      pointHoverRadius: 5, fill: true, tension: 0.3,
+    }]},
     options: {
-      responsive: true,
-      maintainAspectRatio: true,
+      responsive: true, maintainAspectRatio: true,
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: '#161b22',
-          borderColor: '#30363d',
-          borderWidth: 1,
-          titleColor: '#8b949e',
-          bodyColor: '#e6edf3',
-          callbacks: { label: ctx => ` ${fmtPnl(ctx.parsed.y)}` },
+          backgroundColor: '#161b22', borderColor: '#30363d', borderWidth: 1,
+          titleColor: '#8b949e', bodyColor: '#e6edf3',
+          callbacks: { label: c => ` ${fmt$(c.parsed.y)}` },
         },
       },
       scales: {
-        x: {
-          ticks: { color: '#8b949e', maxTicksLimit: 10, font: { size: 11 } },
-          grid: { color: '#21262d' },
-        },
-        y: {
-          ticks: { color: '#8b949e', font: { size: 11 },
-                   callback: v => (v >= 0 ? '+$' : '-$') + Math.abs(v).toFixed(0) },
-          grid: { color: '#21262d' },
-        },
+        x: { ticks: { color: '#8b949e', maxTicksLimit: 10, font: { size: 11 } }, grid: { color: '#21262d' } },
+        y: { ticks: { color: '#8b949e', font: { size: 11 },
+               callback: v => (v >= 0 ? '+$' : '-$') + Math.abs(v).toFixed(0) },
+             grid: { color: '#21262d' } },
       },
     },
   });
 }
 
-// ── Metrics ──────────────────────────────────────────────────
-function renderMetrics(outcomes, skips) {
-  const total    = outcomes.reduce((s, r) => s + (r.pnl_usd || 0), 0);
-  const wins     = outcomes.filter(r => r.signal_was_correct).length;
-  const wr       = outcomes.length ? wins / outcomes.length : null;
-  const edges    = outcomes.map(r => r.edge_at_detection).filter(Boolean);
-  const avgEdge  = edges.length ? edges.reduce((s, v) => s + v, 0) / edges.length : null;
-  const holds    = outcomes.map(r => r.hold_time_minutes).filter(v => v != null);
-  const avgHold  = holds.length ? holds.reduce((s, v) => s + v, 0) / holds.length : null;
+// ── Portfolio ────────────────────────────────────────────────
+function renderPortfolio(outcomes) {
+  const total   = outcomes.reduce((s, r) => s + (r.pnl_usd || 0), 0);
+  const balance = STARTING_CAPITAL + total;
+  const pct     = total / STARTING_CAPITAL;
 
-  const pnlEl = document.getElementById('m-pnl');
-  pnlEl.textContent = fmtPnl(total);
-  pnlEl.className = 'card-value ' + (total >= 0 ? 'green' : 'red');
-  document.getElementById('m-pnl-sub').textContent = `${outcomes.length} resolved`;
+  setCard('p-balance', `$${balance.toFixed(2)}`, total >= 0 ? 'green' : 'red');
+  document.getElementById('p-balance-sub').textContent = `Starting: $${STARTING_CAPITAL.toLocaleString()}.00`;
 
-  const wrEl = document.getElementById('m-wr');
-  wrEl.textContent = wr != null ? `${(wr * 100).toFixed(1)}%` : '—';
-  wrEl.className = 'card-value ' + (wr == null ? '' : wr >= 0.5 ? 'green' : 'red');
-  document.getElementById('m-wr-sub').textContent = `${wins}W / ${outcomes.length - wins}L`;
+  setCard('p-pnl', fmt$(total), total >= 0 ? 'green' : 'red');
+  document.getElementById('p-pnl-pct').textContent =
+    `${(pct * 100).toFixed(2)}% return on capital`;
 
-  document.getElementById('m-trades').textContent = outcomes.length;
-  document.getElementById('m-trades-sub').textContent = `${wins} wins`;
-
-  document.getElementById('m-edge').textContent = avgEdge != null ? fmtPct(avgEdge) : '—';
-  document.getElementById('m-edge-sub').textContent = `across ${edges.length} trades`;
-
-  document.getElementById('m-hold').textContent = avgHold != null ? `${avgHold.toFixed(1)}m` : '—';
-  document.getElementById('m-hold-sub').textContent = 'avg hold time';
-
-  document.getElementById('m-skips').textContent = skips.length;
-  document.getElementById('m-skips-sub').textContent = 'signals filtered';
+  const pnls = outcomes.map(r => r.pnl_usd).filter(v => v != null);
+  if (pnls.length) {
+    const best  = Math.max(...pnls);
+    const worst = Math.min(...pnls);
+    setCard('p-best', `+$${best.toFixed(2)}`);
+    setCard('p-worst', `-$${Math.abs(worst).toFixed(2)}`);
+    // Find market IDs for best/worst
+    const bestRow  = outcomes.find(r => r.pnl_usd === best);
+    const worstRow = outcomes.find(r => r.pnl_usd === worst);
+    document.getElementById('p-best-sub').textContent  = bestRow  ? fmtTime(bestRow.created_at)  : '';
+    document.getElementById('p-worst-sub').textContent = worstRow ? fmtTime(worstRow.created_at) : '';
+  }
 }
 
-// ── Trades table ─────────────────────────────────────────────
+// ── Today's performance ──────────────────────────────────────
+function renderToday(outcomes) {
+  const midnight = new Date();
+  midnight.setUTCHours(0, 0, 0, 0);
+  const today = outcomes.filter(r => new Date(r.created_at) >= midnight);
+
+  const todayPnl  = today.reduce((s, r) => s + (r.pnl_usd || 0), 0);
+  const todayWins = today.filter(r => r.signal_was_correct === true);
+  const todayLoss = today.filter(r => r.signal_was_correct === false);
+
+  setCard('t-pnl', fmt$(todayPnl), todayPnl >= 0 ? 'green' : 'red');
+  document.getElementById('t-pnl-sub').textContent = `${today.length} trades today`;
+
+  setCard('t-trades', String(today.length));
+  document.getElementById('t-trades-sub').textContent =
+    `${((todayWins.length / (today.length || 1)) * 100).toFixed(0)}% win rate`;
+
+  setCard('t-wins', String(todayWins.length));
+  const winPnl = todayWins.reduce((s, r) => s + (r.pnl_usd || 0), 0);
+  document.getElementById('t-wins-sub').textContent = todayWins.length
+    ? `+$${winPnl.toFixed(2)} total`  : 'no wins yet';
+
+  setCard('t-losses', String(todayLoss.length));
+  const lossPnl = todayLoss.reduce((s, r) => s + (r.pnl_usd || 0), 0);
+  document.getElementById('t-losses-sub').textContent = todayLoss.length
+    ? `-$${Math.abs(lossPnl).toFixed(2)} total` : 'no losses';
+
+  // Avg win / avg loss (all-time from clean sessions)
+  const allWins  = outcomes.filter(r => r.signal_was_correct === true  && r.pnl_usd != null);
+  const allLoss  = outcomes.filter(r => r.signal_was_correct === false && r.pnl_usd != null);
+  const avgWin   = allWins.length  ? allWins.reduce((s, r)  => s + r.pnl_usd, 0) / allWins.length  : null;
+  const avgLoss  = allLoss.length  ? allLoss.reduce((s, r)  => s + r.pnl_usd, 0) / allLoss.length  : null;
+
+  setCard('t-avgwin',  avgWin  != null ? `+$${avgWin.toFixed(2)}`             : '—');
+  setCard('t-avgloss', avgLoss != null ? `-$${Math.abs(avgLoss).toFixed(2)}`  : '—');
+}
+
+// ── Exposure bar ─────────────────────────────────────────────
+function renderExposure(exposureUsd) {
+  const val = Math.max(0, exposureUsd || 0);
+  const pct = Math.min(100, (val / MAX_EXPOSURE) * 100);
+  document.getElementById('exp-current').textContent = `$${val.toFixed(0)}`;
+  const bar = document.getElementById('exp-bar');
+  bar.style.width = pct.toFixed(1) + '%';
+  bar.className = 'bar-fill' + (pct >= 75 ? ' high' : '');
+}
+
+// ── All-time overview ────────────────────────────────────────
+function renderOverview(outcomes, skips) {
+  const wins    = outcomes.filter(r => r.signal_was_correct === true).length;
+  const wr      = outcomes.length ? wins / outcomes.length : null;
+  const edges   = outcomes.map(r => r.edge_at_detection).filter(Boolean);
+  const avgEdge = edges.length ? edges.reduce((s, v) => s + v, 0) / edges.length : null;
+  const holds   = outcomes.map(r => r.hold_time_minutes).filter(v => v != null);
+  const avgHold = holds.length ? holds.reduce((s, v) => s + v, 0) / holds.length : null;
+
+  setCard('m-trades', String(outcomes.length));
+  document.getElementById('m-trades-sub').textContent = `${wins}W / ${outcomes.length - wins}L`;
+
+  setCard('m-wr', wr != null ? `${(wr * 100).toFixed(1)}%` : '—', wr == null ? '' : wr >= 0.5 ? 'green' : 'red');
+  document.getElementById('m-wr-sub').textContent = `${wins} wins`;
+
+  setCard('m-edge', avgEdge != null ? fmtPct(avgEdge) : '—');
+  document.getElementById('m-edge-sub').textContent = `${edges.length} trades`;
+
+  setCard('m-hold', avgHold != null ? `${avgHold.toFixed(1)}m` : '—');
+  setCard('m-skips', String(skips.length));
+  document.getElementById('m-skips-sub').textContent = 'filtered';
+}
+
+// ── Trade table ──────────────────────────────────────────────
 function renderTrades(outcomes) {
   const tbody = document.getElementById('trades-tbody');
   if (!outcomes.length) {
     tbody.innerHTML = '<tr><td colspan="7" class="empty">No trades yet</td></tr>';
     return;
   }
-  const sorted = [...outcomes].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  tbody.innerHTML = sorted.slice(0, 50).map(r => {
-    const won = r.signal_was_correct;
-    const pnl = r.pnl_usd;
-    const pnlClass = pnl == null ? '' : pnl >= 0 ? 'green' : 'red';
-    const result = won == null
-      ? '<span class="badge badge-open">OPEN</span>'
-      : won ? '<span class="badge badge-win">WIN</span>'
-            : '<span class="badge badge-loss">LOSS</span>';
-    return `<tr>
-      <td class="mono">${fmtTime(r.created_at)}</td>
-      <td>${r.side === 'YES'
-        ? '<span class="badge badge-yes">YES</span>'
-        : '<span class="badge badge-no">NO</span>'}</td>
-      <td>${r.edge_at_detection != null ? fmtPct(r.edge_at_detection) : '—'}</td>
-      <td>$${r.position_size_usd != null ? (+r.position_size_usd).toFixed(0) : '—'}</td>
-      <td class="mono">${r.entry_price != null ? (+r.entry_price).toFixed(3) : '—'}</td>
-      <td>${result}</td>
-      <td class="${pnlClass}">${fmtPnl(pnl)}</td>
-    </tr>`;
-  }).join('');
+  tbody.innerHTML = [...outcomes]
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .slice(0, 50)
+    .map(r => {
+      const won = r.signal_was_correct;
+      const pnl = r.pnl_usd;
+      const result = won == null
+        ? '<span class="badge" style="background:rgba(88,166,255,.15);color:var(--blue)">OPEN</span>'
+        : won ? '<span class="badge badge-win">WIN</span>'
+              : '<span class="badge badge-loss">LOSS</span>';
+      return `<tr>
+        <td class="mono">${fmtTime(r.created_at)}</td>
+        <td>${r.side === 'YES'
+          ? '<span class="badge badge-yes">YES</span>'
+          : '<span class="badge badge-no">NO</span>'}</td>
+        <td>${r.edge_at_detection != null ? fmtPct(r.edge_at_detection) : '—'}</td>
+        <td>$${r.position_size_usd != null ? (+r.position_size_usd).toFixed(0) : '—'}</td>
+        <td class="mono">${r.entry_price != null ? (+r.entry_price).toFixed(3) : '—'}</td>
+        <td>${result}</td>
+        <td class="${pnl == null ? '' : pnl >= 0 ? 'green' : 'red'}">${fmt$(pnl)}</td>
+      </tr>`;
+    }).join('');
 }
 
 // ── Skip reasons ─────────────────────────────────────────────
 function renderSkips(skips) {
   const el = document.getElementById('skip-list');
-  if (!skips.length) {
-    el.innerHTML = '<div class="empty">No skips recorded</div>';
-    return;
-  }
+  if (!skips.length) { el.innerHTML = '<div class="empty">No skips recorded</div>'; return; }
   const counts = {};
   skips.forEach(r => { const k = r.skip_reason || 'unknown'; counts[k] = (counts[k] || 0) + 1; });
   const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
   const max = sorted[0][1];
-
   const LABELS = {
     circuit_breaker_halted: 'Circuit Breaker',
     duplicate_order:        'Duplicate Order',
@@ -438,7 +679,6 @@ function renderSkips(skips) {
     daily_loss_limit:       'Daily Loss Limit',
     position_sizer_blocked: 'Position Sizer',
   };
-
   el.innerHTML = sorted.map(([reason, count]) => `
     <div class="skip-row">
       <div class="skip-label">${LABELS[reason] || reason}</div>
@@ -449,109 +689,98 @@ function renderSkips(skips) {
     </div>`).join('');
 }
 
-// ── Safety metrics ────────────────────────────────────────────
-function renderSafety(outcomes, skips) {
-  const cbHalted = skips.some(r => r.skip_reason === 'circuit_breaker_halted'
-                                   && (Date.now() - new Date(r.created_at)) < 120_000);
-  const cbEl = document.getElementById('s-cb');
-  cbEl.textContent = cbHalted ? 'HALTED' : 'TRADING';
-  cbEl.className = 'safety-val ' + (cbHalted ? 'red' : 'green');
+// ── Safety section ───────────────────────────────────────────
+function renderSafety(outcomes, cbStatus, exposure) {
+  const halted = cbStatus === 'HALTED';
+  setCard('s-cb', halted ? 'HALTED' : 'TRADING', halted ? 'red' : 'green');
 
   const nowMs = Date.now();
-  const hourAgo = nowMs - 3_600_000;
-  const midnightUtc = new Date();
-  midnightUtc.setUTCHours(0, 0, 0, 0);
-
   const hourlyPnl = outcomes
-    .filter(r => new Date(r.created_at) >= hourAgo)
+    .filter(r => new Date(r.created_at) >= nowMs - 3_600_000)
     .reduce((s, r) => s + (r.pnl_usd || 0), 0);
+  const midnight = new Date(); midnight.setUTCHours(0, 0, 0, 0);
   const dailyPnl = outcomes
-    .filter(r => new Date(r.created_at) >= midnightUtc)
+    .filter(r => new Date(r.created_at) >= midnight)
     .reduce((s, r) => s + (r.pnl_usd || 0), 0);
 
-  const hEl = document.getElementById('s-hourly');
-  hEl.textContent = fmtPnl(hourlyPnl);
-  hEl.className = 'safety-val ' + (hourlyPnl >= 0 ? 'green' : 'red');
-
-  const dEl = document.getElementById('s-daily');
-  dEl.textContent = fmtPnl(dailyPnl);
-  dEl.className = 'safety-val ' + (dailyPnl >= 0 ? 'green' : 'red');
+  setCard('s-hourly', fmt$(hourlyPnl), hourlyPnl >= 0 ? 'green' : 'red');
+  setCard('s-daily',  fmt$(dailyPnl),  dailyPnl  >= 0 ? 'green' : 'red');
+  setCard('s-exp', `$${(exposure || 0).toFixed(0)}`);
 
   const last20 = outcomes
     .filter(r => r.signal_was_correct != null)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
     .slice(0, 20);
-  const acc = last20.length
-    ? last20.filter(r => r.signal_was_correct).length / last20.length
-    : null;
-  const accEl = document.getElementById('s-acc');
-  accEl.textContent = acc != null ? `${(acc * 100).toFixed(0)}%` : '—';
-  accEl.className = 'safety-val ' + (acc == null ? '' : acc >= 0.5 ? 'green' : 'red');
-
-  const openSize = outcomes
-    .filter(r => r.signal_was_correct == null)
-    .reduce((s, r) => s + (r.position_size_usd || 0), 0);
-  document.getElementById('s-exp').textContent = `$${openSize.toFixed(0)}`;
+  const acc = last20.length ? last20.filter(r => r.signal_was_correct).length / last20.length : null;
+  setCard('s-acc', acc != null ? `${(acc * 100).toFixed(0)}%` : '—', acc == null ? '' : acc >= 0.5 ? 'green' : 'red');
 
   const sessions = new Set(outcomes.map(r => r.session_id).filter(Boolean));
-  document.getElementById('s-sess').textContent = sessions.size || '—';
+  setCard('s-sess', String(sessions.size || '—'));
 }
 
-// ── Main fetch & render ──────────────────────────────────────
+// ── Main refresh ─────────────────────────────────────────────
 async function refresh() {
   clearError();
-  const dot = document.getElementById('status-dot');
-  dot.className = '';
+  document.getElementById('status-dot').className = '';
 
   try {
-    const LIMIT = 500;
-    const [outcomes, skips] = await Promise.all([
-      query('trade_logs',
-        `event_type=eq.outcome&select=created_at,session_id,market_id,side,entry_price,` +
-        `position_size_usd,edge_at_detection,pnl_usd,signal_was_correct,hold_time_minutes,` +
-        `resolution&order=created_at.desc&limit=${LIMIT}`),
-      query('trade_logs',
-        `event_type=eq.skip&select=skip_reason,created_at&order=created_at.desc&limit=${LIMIT}`),
+    const LIMIT = 1000;
+    const filter = encodeURIComponent(CLEAN_FROM);
+
+    const [outcomes, skips, cbStatus, cbTrippedBy, exposureRaw] = await Promise.all([
+      sbQuery('trade_logs',
+        `event_type=eq.outcome` +
+        `&created_at=gte.${filter}` +
+        `&select=created_at,session_id,market_id,side,entry_price,position_size_usd,` +
+        `edge_at_detection,pnl_usd,signal_was_correct,hold_time_minutes,resolution` +
+        `&order=created_at.desc&limit=${LIMIT}`),
+      sbQuery('trade_logs',
+        `event_type=eq.skip` +
+        `&created_at=gte.${filter}` +
+        `&select=skip_reason,created_at` +
+        `&order=created_at.desc&limit=${LIMIT}`),
+      redisGet('cb:status'),
+      redisGet('cb:tripped_by'),
+      redisGet('pos:exposure:total'),
     ]);
 
-    renderMetrics(outcomes, skips);
+    const exposure = parseFloat(exposureRaw) || 0;
+    const status   = cbStatus || 'TRADING';
+
+    renderCbBanner(status, cbTrippedBy);
+    renderPortfolio(outcomes);
+    renderToday(outcomes);
+    renderExposure(exposure);
+    renderOverview(outcomes, skips);
     renderPnlChart(outcomes);
     renderTrades(outcomes);
     renderSkips(skips);
-    renderSafety(outcomes, skips);
+    renderSafety(outcomes, status, exposure);
 
-    dot.className = 'live';
+    document.getElementById('status-dot').className = 'live';
     document.getElementById('last-updated').textContent = new Date().toLocaleTimeString();
   } catch (err) {
-    dot.className = 'error';
+    document.getElementById('status-dot').className = 'error';
     showError(err.message);
     console.error(err);
   }
 }
 
-// ── Auto-refresh countdown ───────────────────────────────────
+// ── Countdown ────────────────────────────────────────────────
 let secondsLeft = 30;
 let timer = null;
-
 function startCountdown() {
   clearInterval(timer);
   secondsLeft = 30;
   timer = setInterval(() => {
     secondsLeft -= 1;
     document.getElementById('countdown').textContent = secondsLeft + 's';
-    if (secondsLeft <= 0) {
-      secondsLeft = 30;
-      refresh();
-    }
+    if (secondsLeft <= 0) { secondsLeft = 30; refresh(); }
   }, 1000);
 }
 
-document.getElementById('refresh-btn').onclick = () => {
-  startCountdown();
-  refresh();
-};
+document.getElementById('refresh-btn').onclick = () => { startCountdown(); refresh(); };
 
-// ── Boot ─────────────────────────────────────────────────────
 refresh();
 startCountdown();
 </script>
