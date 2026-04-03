@@ -30,6 +30,7 @@ to Telegram and closes all connections cleanly before exiting.
 """
 
 import asyncio
+import contextlib
 import logging
 import os
 import signal
@@ -120,10 +121,8 @@ async def _run(stop_event: asyncio.Event) -> None:
 
     for task in pending:
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError, Exception):
             await task
-        except (asyncio.CancelledError, Exception):
-            pass
 
     # Re-raise any exception from the validator task
     for task in done:

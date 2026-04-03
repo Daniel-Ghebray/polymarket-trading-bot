@@ -105,7 +105,8 @@ def _print_status(status: dict) -> None:
 
     ac = status["accuracy"]
     acc_str = "HALTED" if ac["tripped"] else "OK"
-    win_rate_str = f"{ac['win_rate']*100:.1f}%" if ac["win_rate"] is not None else "n/a (< 20 trades)"
+    has_rate = ac["win_rate"] is not None
+    win_rate_str = f"{ac['win_rate'] * 100:.1f}%" if has_rate else "n/a (< 20 trades)"
     print(
         f"  Accuracy:  {acc_str:<8} "
         f"(win_rate: {win_rate_str}, trades: {ac['outcomes_count']})"

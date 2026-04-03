@@ -3,7 +3,7 @@ import asyncio
 import os
 import sys
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 sys.path.insert(0, "/app")
 from dotenv import load_dotenv
@@ -36,10 +36,16 @@ async def main() -> None:
         above = r["above_min_threshold"]
         if ttres > 7:
             time_in_window = 15.0 - ttres
-            obs_15m.append({"ts": ts, "edge": edge, "tiw": time_in_window, "dir": direction, "above": above, "ttres": ttres, "r": r})
+            obs_15m.append({
+                "ts": ts, "edge": edge, "tiw": time_in_window, "dir": direction,
+                "above": above, "ttres": ttres, "r": r,
+            })
         else:
             time_in_window = 5.0 - ttres
-            obs_5m.append({"ts": ts, "edge": edge, "tiw": time_in_window, "dir": direction, "above": above, "ttres": ttres, "r": r})
+            obs_5m.append({
+                "ts": ts, "edge": edge, "tiw": time_in_window, "dir": direction,
+                "above": above, "ttres": ttres, "r": r,
+            })
 
     print(f"  5m:  {len(obs_5m)}")
     print(f"  15m: {len(obs_15m)}")
@@ -56,7 +62,11 @@ async def main() -> None:
             avg = sum(edges) / len(edges) * 100
             mx = max(edges) * 100
             above5 = sum(1 for e in edges if e >= 0.05)
-            print(f"  Min {m}-{m+1}: {len(edges):5d} obs | avg={avg:5.1f}% | max={mx:5.1f}% | >5%: {above5} ({above5/len(edges)*100:.0f}%)")
+            above5_pct = above5 / len(edges) * 100
+            print(
+                f"  Min {m}-{m+1}: {len(edges):5d} obs | avg={avg:5.1f}%"
+                f" | max={mx:5.1f}% | >5%: {above5} ({above5_pct:.0f}%)"
+            )
 
     print("\n=== 1. EDGE SIZE BY MINUTE-IN-WINDOW (15m contracts) ===")
     buckets15: dict[int, list] = defaultdict(list)
@@ -69,26 +79,38 @@ async def main() -> None:
             avg = sum(edges) / len(edges) * 100
             mx = max(edges) * 100
             above5 = sum(1 for e in edges if e >= 0.05)
-            print(f"  Min {m}-{m+1}: {len(edges):5d} obs | avg={avg:5.1f}% | max={mx:5.1f}% | >5%: {above5} ({above5/len(edges)*100:.0f}%)")
+            above5_pct = above5 / len(edges) * 100
+            print(
+                f"  Min {m}-{m+1}: {len(edges):5d} obs | avg={avg:5.1f}%"
+                f" | max={mx:5.1f}% | >5%: {above5} ({above5_pct:.0f}%)"
+            )
 
     # ── 2. FIRST 2 MINUTES ───────────────────────────────────────────────────
     print("\n=== 2. FIRST 2 MINUTES vs REST (5m contracts) ===")
     early_5m = [o for o in obs_5m if o["tiw"] < 2.0]
     late_5m = [o for o in obs_5m if o["tiw"] >= 2.0]
-    for label, subset in [("First 2 min (tradeable)", early_5m), ("Last 3 min (expiry zone)", late_5m)]:
+    pairs_5m = [("First 2 min (tradeable)", early_5m), ("Last 3 min (expiry zone)", late_5m)]
+    for label, subset in pairs_5m:
         if subset:
             avg = sum(o["edge"] for o in subset) / len(subset) * 100
             above5 = sum(1 for o in subset if o["edge"] >= 0.05)
-            print(f"  {label}: {len(subset)} obs | avg={avg:.1f}% | >5%: {above5} ({above5/len(subset)*100:.0f}%)")
+            above5_pct = above5 / len(subset) * 100
+            print(
+                f"  {label}: {len(subset)} obs | avg={avg:.1f}% | >5%: {above5} ({above5_pct:.0f}%)"
+            )
 
     print("\n=== 2. FIRST 2 MINUTES vs REST (15m contracts) ===")
     early_15m = [o for o in obs_15m if o["tiw"] < 2.0]
     late_15m = [o for o in obs_15m if o["tiw"] >= 2.0]
-    for label, subset in [("First 2 min (tradeable)", early_15m), ("Last 13 min (expiry zone)", late_15m)]:
+    pairs_15m = [("First 2 min (tradeable)", early_15m), ("Last 13 min (expiry zone)", late_15m)]
+    for label, subset in pairs_15m:
         if subset:
             avg = sum(o["edge"] for o in subset) / len(subset) * 100
             above5 = sum(1 for o in subset if o["edge"] >= 0.05)
-            print(f"  {label}: {len(subset)} obs | avg={avg:.1f}% | >5%: {above5} ({above5/len(subset)*100:.0f}%)")
+            above5_pct = above5 / len(subset) * 100
+            print(
+                f"  {label}: {len(subset)} obs | avg={avg:.1f}% | >5%: {above5} ({above5_pct:.0f}%)"
+            )
 
     # ── 3. TRADEABLE SIGNALS PER HOUR ────────────────────────────────────────
     print("\n=== 3. TRADEABLE SIGNALS PER HOUR (first 2 min, >5%) ===")
@@ -118,7 +140,10 @@ async def main() -> None:
             for o in tradeable:
                 dirs[o["dir"]] += 1
             pct = len(tradeable) / len(total_obs) * 100 if total_obs else 0
-            print(f" | avg={avg:.1f}% max={mx:.1f}% | UP={dirs['UP']} DOWN={dirs['DOWN']} | {pct:.1f}% of all")
+            print(
+                f" | avg={avg:.1f}% max={mx:.1f}% | UP={dirs['UP']}"
+                f" DOWN={dirs['DOWN']} | {pct:.1f}% of all"
+            )
         else:
             print()
 
@@ -130,16 +155,25 @@ async def main() -> None:
             s = sorted(lst)
             return s[int(len(s) * p / 100)] if s else 0
 
-        bin_lats = [int(r["binance_receive_latency_ms"]) for r in early_rows if r["binance_receive_latency_ms"] is not None]
-        poly_lats = [int(r["polymarket_fetch_latency_ms"]) for r in early_rows if r["polymarket_fetch_latency_ms"] is not None]
-        tot_lats = [int(r["total_observation_latency_ms"]) for r in early_rows if r["total_observation_latency_ms"] is not None]
+        bin_lats = [
+            int(r["binance_receive_latency_ms"]) for r in early_rows
+            if r["binance_receive_latency_ms"] is not None
+        ]
+        poly_lats = [
+            int(r["polymarket_fetch_latency_ms"]) for r in early_rows
+            if r["polymarket_fetch_latency_ms"] is not None
+        ]
+        tot_lats = [
+            int(r["total_observation_latency_ms"]) for r in early_rows
+            if r["total_observation_latency_ms"] is not None
+        ]
         print(f"  Binance receive:   p50={pct(bin_lats,50)}ms  p95={pct(bin_lats,95)}ms")
         print(f"  Polymarket fetch:  p50={pct(poly_lats,50)}ms  p95={pct(poly_lats,95)}ms")
         print(f"  Total observation: p50={pct(tot_lats,50)}ms  p95={pct(tot_lats,95)}ms")
 
     # ── 5. SAVE TO analysis_results ──────────────────────────────────────────
     print("\n=== 5. SAVING TO analysis_results ===")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     period_start = min(r["timestamp"] for r in rows)
     period_end = max(r["timestamp"] for r in rows)
     runtime_minutes = (period_end - period_start).total_seconds() / 60
@@ -150,37 +184,46 @@ async def main() -> None:
     median_edge = all_edges_sorted[len(all_edges_sorted) // 2]
     max_edge = max(all_edges)
 
-    all_poly_lats = sorted([int(r["polymarket_fetch_latency_ms"]) for r in rows if r["polymarket_fetch_latency_ms"] is not None])
+    all_poly_lats = sorted([
+        int(r["polymarket_fetch_latency_ms"]) for r in rows
+        if r["polymarket_fetch_latency_ms"] is not None
+    ])
     p50_poly = all_poly_lats[len(all_poly_lats) // 2] if all_poly_lats else 0
     p95_poly = all_poly_lats[int(len(all_poly_lats) * 0.95)] if all_poly_lats else 0
 
     early_5m_avg = sum(o["edge"] for o in early_5m) / len(early_5m) * 100 if early_5m else 0
-    early_5m_pct_above5 = sum(1 for o in early_5m if o["edge"] >= 0.05) / len(early_5m) * 100 if early_5m else 0
+    early_5m_pct_above5 = (
+        sum(1 for o in early_5m if o["edge"] >= 0.05) / len(early_5m) * 100 if early_5m else 0
+    )
     tph_5m = len(tradeable_5m) / span_h_5m if span_h_5m > 0 else 0
     tph_15m = len(tradeable_15m) / span_h_15m if span_h_15m > 0 else 0
 
+    period_label = (
+        f"{period_start.strftime('%Y-%m-%d %H:%M')} - {period_end.strftime('%H:%M')} UTC"
+    )
     summary = (
-        f"Deep analysis {period_start.strftime('%Y-%m-%d %H:%M')} - {period_end.strftime('%H:%M')} UTC "
-        f"({runtime_minutes/60:.1f}h). "
+        f"Deep analysis {period_label} ({runtime_minutes / 60:.1f}h). "
         f"5m contracts: {len(obs_5m)} obs; first-2-min avg edge {early_5m_avg:.1f}%, "
         f"{early_5m_pct_above5:.0f}% above 5% threshold; "
         f"tradeable signals {tph_5m:.1f}/hour. "
         f"15m contracts: {len(obs_15m)} obs; tradeable {tph_15m:.1f}/hour. "
         f"Edge peaks in final minute (expiry pressure). "
-        f"Overall: mean={mean_edge*100:.1f}% median={median_edge*100:.1f}% max={max_edge*100:.1f}%. "
+        f"Overall: mean={mean_edge * 100:.1f}% median={median_edge * 100:.1f}%"
+        f" max={max_edge * 100:.1f}%. "
         f"Latency: poly p50={p50_poly}ms p95={p95_poly}ms."
     )
 
-    INSERT = (
+    insert_sql = (
         "INSERT INTO analysis_results "
         "(created_at, period_start, period_end, session_id, report_type, "
-        "total_observations, edges_above_1pct, edges_above_3pct, edges_above_5pct, edges_above_10pct, "
+        "total_observations, edges_above_1pct, edges_above_3pct, "
+        "edges_above_5pct, edges_above_10pct, "
         "mean_edge_size, median_edge_size, max_edge_size, "
         "p50_poly_latency_ms, p95_poly_latency_ms, runtime_minutes, summary_text) "
         "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)"
     )
     await db.execute(
-        INSERT,
+        insert_sql,
         now, period_start, period_end,
         "deep_analysis_2026_04_02",
         "deep_analysis_time_in_window",

@@ -131,10 +131,12 @@ async def check_binance() -> CheckResult:
     """
     try:
         timeout = aiohttp.ClientTimeout(total=_HTTP_TIMEOUT_S)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(_BINANCE_PING_URL) as resp:
-                ok = resp.status == 200  # noqa: PLR2004
-                return CheckResult("Binance", ok, f"HTTP {resp.status}")
+        async with (
+            aiohttp.ClientSession(timeout=timeout) as session,
+            session.get(_BINANCE_PING_URL) as resp,
+        ):
+            ok = resp.status == 200  # noqa: PLR2004
+            return CheckResult("Binance", ok, f"HTTP {resp.status}")
     except aiohttp.ClientError as exc:
         return CheckResult("Binance", False, str(exc))
 
@@ -147,10 +149,12 @@ async def check_polymarket() -> CheckResult:
     """
     try:
         timeout = aiohttp.ClientTimeout(total=_HTTP_TIMEOUT_S)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(_POLYMARKET_HEALTH_URL) as resp:
-                ok = resp.status == 200  # noqa: PLR2004
-                return CheckResult("Polymarket", ok, f"HTTP {resp.status}")
+        async with (
+            aiohttp.ClientSession(timeout=timeout) as session,
+            session.get(_POLYMARKET_HEALTH_URL) as resp,
+        ):
+            ok = resp.status == 200  # noqa: PLR2004
+            return CheckResult("Polymarket", ok, f"HTTP {resp.status}")
     except aiohttp.ClientError as exc:
         return CheckResult("Polymarket", False, str(exc))
 

@@ -94,9 +94,9 @@ class RateLimiter:
 
     def __init__(
         self,
-        redis_client: "RedisClient",
-        telegram: "AsyncMock",
-        settings: "Settings",
+        redis_client: RedisClient,
+        telegram: AsyncMock,
+        settings: Settings,
     ) -> None:
         self._redis = redis_client
         self._telegram = telegram

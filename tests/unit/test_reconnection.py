@@ -14,17 +14,13 @@ Organised by concern:
 
 from __future__ import annotations
 
-import asyncio
 import time
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from src.config.settings import Settings
 from src.safety.reconnection import (
-    FeedConfig,
-    FeedStatus,
-    ReconnectionManager,
     _KEY_DISC_COUNT,
     _KEY_LAST_MSG,
     _KEY_STATUS,
@@ -33,6 +29,9 @@ from src.safety.reconnection import (
     _STATUS_CONNECTED,
     _STATUS_DISCONNECTED,
     _STATUS_RECONNECTING,
+    FeedConfig,
+    FeedStatus,
+    ReconnectionManager,
 )
 
 # ---------------------------------------------------------------------------
@@ -43,28 +42,26 @@ pytestmark = pytest.mark.asyncio
 
 
 def _rc_settings(**overrides) -> Settings:
-    defaults = dict(
-        rc_heartbeat_check_interval_s=1.0,
-        rc_default_heartbeat_timeout_s=5.0,
-        rc_max_reconnect_attempts=3,  # keep tests fast
-        rc_max_backoff_s=60.0,
-        rc_uptime_alert_threshold=0.99,
-        rc_data_freshness_tolerance_s=2.0,
-    )
+    defaults = {
+        "rc_heartbeat_check_interval_s": 1.0,
+        "rc_default_heartbeat_timeout_s": 5.0,
+        "rc_max_reconnect_attempts": 3,  # keep tests fast
+        "rc_max_backoff_s": 60.0,
+        "rc_uptime_alert_threshold": 0.99,
+        "rc_data_freshness_tolerance_s": 2.0,
+    }
     defaults.update(overrides)
     return Settings(**defaults)
 
 
 def _make_callback(success: bool) -> AsyncMock:
-    cb = AsyncMock(return_value=success)
-    return cb
+    return AsyncMock(return_value=success)
 
 
 def _make_callbacks(successes: list[bool]) -> AsyncMock:
     """Callback that returns successive values from the list."""
     results = iter(successes)
-    cb = AsyncMock(side_effect=lambda: next(results))
-    return cb
+    return AsyncMock(side_effect=lambda: next(results))
 
 
 # ---------------------------------------------------------------------------
@@ -175,6 +172,7 @@ class TestRegistrationAndReportMessage:
         self, mock_supabase, mock_telegram, settings, mock_cb_trigger
     ) -> None:
         from unittest.mock import AsyncMock
+
         from src.storage.redis_client import RedisClient, RedisUnavailableError
 
         bad_redis = AsyncMock(spec=RedisClient)
@@ -292,7 +290,9 @@ class TestReconnectionBackoff:
     ) -> None:
         reconnect_cb = _make_callback(True)
         validate_cb = _make_callback(True)
-        manager.register_feed(_make_feed("binance_btc", reconnect_cb=reconnect_cb, validate_cb=validate_cb))
+        manager.register_feed(
+            _make_feed("binance_btc", reconnect_cb=reconnect_cb, validate_cb=validate_cb)
+        )
 
         with patch("asyncio.sleep", new_callable=AsyncMock):
             result = await manager._reconnect_feed("binance_btc", time.time() - 5)

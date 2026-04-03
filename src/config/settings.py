@@ -160,7 +160,7 @@ class Settings(BaseSettings):
     rc_max_backoff_s: float = 60.0               # Cap exponential backoff at 60s
     rc_uptime_alert_threshold: float = 0.99      # Alert if feed uptime < 99% today
     rc_data_freshness_tolerance_s: float = 2.0   # Max acceptable age of first post-reconnect msg
-    rc_min_alert_downtime_s: float = 60.0        # Suppress Telegram for reconnects shorter than this
+    rc_min_alert_downtime_s: float = 60.0        # Suppress Telegram for short reconnects
 
     # === Paper Trading (Concern PT) ===
     pt_enabled: bool = True                       # Master switch for paper trading

@@ -22,12 +22,11 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from src.alerts.telegram import AlertLevel, TelegramAlerter
-from src.config.settings import Settings
-from src.storage.redis_client import RedisClient, RedisUnavailableError
 from src.storage.supabase_client import SupabaseClient, SupabaseUnavailableError
 
 if TYPE_CHECKING:
-    pass
+    from src.config.settings import Settings
+    from src.storage.redis_client import RedisClient
 
 logger = logging.getLogger(__name__)
 
@@ -362,14 +361,16 @@ class CircuitBreaker:
             pct = abs(new_hourly / capital) * 100
             await self._trip(
                 "loss",
-                f"LOSS BREAKER: Down ${abs(new_hourly):.2f} ({pct:.1f}%) this hour. Manual reset required.",
+                f"LOSS BREAKER: Down ${abs(new_hourly):.2f} ({pct:.1f}%) this hour."
+                " Manual reset required.",
                 {"hourly_pnl": new_hourly, "daily_pnl": new_daily, "period": "hourly"},
             )
         elif new_daily < daily_limit:
             pct = abs(new_daily / capital) * 100
             await self._trip(
                 "loss",
-                f"LOSS BREAKER: Down ${abs(new_daily):.2f} ({pct:.1f}%) today. Manual reset required.",
+                f"LOSS BREAKER: Down ${abs(new_daily):.2f} ({pct:.1f}%) today."
+                " Manual reset required.",
                 {"hourly_pnl": new_hourly, "daily_pnl": new_daily, "period": "daily"},
             )
         else:
@@ -379,7 +380,8 @@ class CircuitBreaker:
                 pct = abs(current_drawdown / capital) * 100
                 await self._trip(
                     "loss",
-                    f"LOSS BREAKER: Total drawdown ${abs(current_drawdown):.2f} ({pct:.1f}%). Manual reset required.",
+                    f"LOSS BREAKER: Total drawdown ${abs(current_drawdown):.2f} ({pct:.1f}%)."
+                    " Manual reset required.",
                     {"total_drawdown": current_drawdown, "period": "drawdown"},
                 )
 
@@ -401,7 +403,8 @@ class CircuitBreaker:
                 await self._trip(
                     "accuracy",
                     f"ACCURACY BREAKER: Win rate {pct:.0f}% over last {len(outcomes)} trades "
-                    f"(minimum {self._settings.cb_accuracy_threshold*100:.0f}%). Manual reset required.",
+                    f"(minimum {self._settings.cb_accuracy_threshold * 100:.0f}%)."
+                    " Manual reset required.",
                     {"win_rate": win_rate, "outcomes_count": len(outcomes)},
                 )
 

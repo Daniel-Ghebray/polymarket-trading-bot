@@ -17,7 +17,6 @@ import pytest
 from src.config.settings import Settings
 from src.safety.position_sizer import PositionSizer, PositionSizeResult
 
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------

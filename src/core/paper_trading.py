@@ -26,7 +26,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from src.alerts.telegram import AlertLevel
-from src.config.settings import Settings
 from src.core.signal_engine import ContractSpec, EdgeSignal, SignalEngine
 from src.exchanges.binance import BinanceFeed, BinancePriceUpdate
 from src.exchanges.market_discovery import (
@@ -49,8 +48,9 @@ from src.storage.trade_logger import (
 
 if TYPE_CHECKING:
     from src.alerts.telegram import TelegramAlerter
+    from src.config.settings import Settings
     from src.safety.circuit_breaker import CircuitBreaker
-    from src.safety.position_sizer import PositionSizeResult, PositionSizer
+    from src.safety.position_sizer import PositionSizer, PositionSizeResult
     from src.safety.rate_limiter import RateLimiter
     from src.safety.reconnection import ReconnectionManager
 
@@ -528,7 +528,10 @@ class PaperTradingEngine:
         # _active_positions is the authoritative open-position ledger for paper
         # trading: entries are added at fill and removed only at contract resolution.
         if any(p.market_id == spec.market_id for p in self._active_positions.values()):
-            existing = next(p for p in self._active_positions.values() if p.market_id == spec.market_id)
+            existing = next(
+                p for p in self._active_positions.values()
+                if p.market_id == spec.market_id
+            )
             return await _skip(
                 "duplicate_order",
                 f"Position {existing.order_id} already open on {spec.market_id}",
@@ -593,8 +596,9 @@ class PaperTradingEngine:
             order_id on success, empty string on any failure.
         """
         order_id = f"paper_{uuid.uuid4().hex[:16]}"
-        signal_hash = hashlib.md5(
-            f"{spec.market_id}:{side}:{signal.binance_timestamp_ms}".encode()
+        signal_hash = hashlib.md5(  # noqa: S324
+            f"{spec.market_id}:{side}:{signal.binance_timestamp_ms}".encode(),
+            usedforsecurity=False,
         ).hexdigest()
         fill_start = time.time()
 
@@ -890,11 +894,9 @@ class PaperTradingEngine:
             SafetySnapshot populated from the current system state.
         """
         cb_status = "TRADING"
-        try:
+        with contextlib.suppress(Exception):
             can_trade, _ = await self._cb.check_can_trade()
             cb_status = "TRADING" if can_trade else "HALTED"
-        except Exception:  # noqa: BLE001
-            pass
 
         try:
             rl_binance = await self._rl.acquire("binance", "market_data")

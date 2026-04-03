@@ -204,7 +204,7 @@ def engine(
         patch("src.core.paper_trading.PolymarketFeed"),
         patch("src.core.paper_trading.SignalEngine"),
     ):
-        eng = PaperTradingEngine(
+        return PaperTradingEngine(
             settings=TEST_SETTINGS,
             contracts=contracts,
             circuit_breaker=mock_cb,
@@ -216,14 +216,15 @@ def engine(
             telegram=mock_telegram,
             session_id="test-paper-001",
         )
-    return eng
 
 
 # ---------------------------------------------------------------------------
 # Helpers to call gate directly (bypasses mock feed setup)
 # ---------------------------------------------------------------------------
 
-async def _run_gate(engine: PaperTradingEngine, signal: EdgeSignal | None = None) -> tuple[bool, str]:
+async def _run_gate(
+    engine: PaperTradingEngine, signal: EdgeSignal | None = None
+) -> tuple[bool, str]:
     sig = signal or _make_signal()
     spec = next(c for c in engine._contracts if c.token_id == sig.token_id)
     side = "YES" if sig.edge_direction == "UP" else "NO"

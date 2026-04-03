@@ -12,7 +12,7 @@ Organised by method under test:
 
 from __future__ import annotations
 
-from unittest.mock import AsyncMock, call
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -263,19 +263,25 @@ class TestLogSkip:
     async def test_returns_log_id(
         self, tl: TradeLogger, market, signal, safety_snap
     ) -> None:
-        log_id = await tl.log_skip("sess-001", market, signal, "edge_below_threshold", "Edge 3% < 5%", safety_snap)
+        log_id = await tl.log_skip(
+            "sess-001", market, signal, "edge_below_threshold", "Edge 3% < 5%", safety_snap
+        )
         assert log_id == FAKE_LOG_ID
 
     async def test_calls_fetch_one_once(
         self, tl: TradeLogger, mock_db: AsyncMock, market, signal, safety_snap
     ) -> None:
-        await tl.log_skip("sess-001", market, signal, "edge_below_threshold", "Edge 3% < 5%", safety_snap)
+        await tl.log_skip(
+            "sess-001", market, signal, "edge_below_threshold", "Edge 3% < 5%", safety_snap
+        )
         mock_db.fetch_one.assert_called_once()
 
     async def test_sql_is_insert_skip(
         self, tl: TradeLogger, mock_db: AsyncMock, market, signal, safety_snap
     ) -> None:
-        await tl.log_skip("sess-001", market, signal, "edge_below_threshold", "Edge 3% < 5%", safety_snap)
+        await tl.log_skip(
+            "sess-001", market, signal, "edge_below_threshold", "Edge 3% < 5%", safety_snap
+        )
         sql: str = mock_db.fetch_one.call_args[0][0]
         assert "INSERT INTO trade_logs" in sql
         assert "'skip'" in sql
@@ -285,7 +291,9 @@ class TestLogSkip:
         self, tl: TradeLogger, mock_db: AsyncMock, market, signal, safety_snap, reason: str
     ) -> None:
         mock_db.fetch_one.reset_mock()
-        result = await tl.log_skip("sess-001", market, signal, reason, f"details for {reason}", safety_snap)
+        result = await tl.log_skip(
+            "sess-001", market, signal, reason, f"details for {reason}", safety_snap
+        )
         assert result == FAKE_LOG_ID
         mock_db.fetch_one.assert_called_once()
         args = mock_db.fetch_one.call_args[0]
@@ -306,17 +314,23 @@ class TestLogSkip:
     ) -> None:
         import json
 
-        await tl.log_skip("sess-001", market, signal, "edge_below_threshold", "details", safety_snap)
+        await tl.log_skip(
+            "sess-001", market, signal, "edge_below_threshold", "details", safety_snap
+        )
         args = mock_db.fetch_one.call_args[0]
         raw_json = args[-1]
         parsed = json.loads(raw_json)
         assert parsed["event_type"] == "skip"
         assert parsed["safety_snapshot"] == safety_snap
 
-    async def test_no_op_when_disabled(self, mock_db: AsyncMock, market, signal, safety_snap) -> None:
+    async def test_no_op_when_disabled(
+        self, mock_db: AsyncMock, market, signal, safety_snap
+    ) -> None:
         disabled_settings = Settings(log_enabled=False, trading_mode="paper")
         logger = TradeLogger(supabase_client=mock_db, settings=disabled_settings)
-        result = await logger.log_skip("sess-001", market, signal, "edge_below_threshold", "x", safety_snap)
+        result = await logger.log_skip(
+            "sess-001", market, signal, "edge_below_threshold", "x", safety_snap
+        )
         assert result == ""
         mock_db.fetch_one.assert_not_called()
 
@@ -325,7 +339,9 @@ class TestLogSkip:
     ) -> None:
         settings = Settings(log_enabled=True, log_skip_signals=False, trading_mode="paper")
         logger = TradeLogger(supabase_client=mock_db, settings=settings)
-        result = await logger.log_skip("sess-001", market, signal, "edge_below_threshold", "x", safety_snap)
+        result = await logger.log_skip(
+            "sess-001", market, signal, "edge_below_threshold", "x", safety_snap
+        )
         assert result == ""
         mock_db.fetch_one.assert_not_called()
 

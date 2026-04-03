@@ -9,9 +9,12 @@ Uses fakeredis for Redis state and AsyncMock for Telegram/Supabase.
 from __future__ import annotations
 
 import time
-from unittest.mock import AsyncMock
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from unittest.mock import AsyncMock
 
 from src.safety.circuit_breaker import (
     _KEY_ACC_MANUAL,
@@ -25,7 +28,6 @@ from src.safety.circuit_breaker import (
     _KEY_STATUS,
     _KEY_TRIPPED_BY,
     _KEY_VEL_HOUR,
-    _KEY_VEL_MINUTE,
     _KEY_VEL_RESET_AT,
     _STATUS_HALTED,
     _STATUS_TRADING,
@@ -49,7 +51,9 @@ class TestVelocityBreaker:
         assert can_trade is True
         assert reason is None
 
-    async def test_trips_at_11th_trade_in_minute(self, cb: CircuitBreaker, mock_telegram: AsyncMock) -> None:
+    async def test_trips_at_11th_trade_in_minute(
+        self, cb: CircuitBreaker, mock_telegram: AsyncMock
+    ) -> None:
         for _ in range(11):
             await cb.record_trade()
         can_trade, reason = await cb.check_can_trade()
@@ -57,14 +61,18 @@ class TestVelocityBreaker:
         assert reason is not None
         assert "velocity" in reason.lower() or "HALTED" in reason
 
-    async def test_trips_at_11th_trade_telegram_alert(self, cb: CircuitBreaker, mock_telegram: AsyncMock) -> None:
+    async def test_trips_at_11th_trade_telegram_alert(
+        self, cb: CircuitBreaker, mock_telegram: AsyncMock
+    ) -> None:
         for _ in range(11):
             await cb.record_trade()
         mock_telegram.send.assert_called_once()
         call_args = mock_telegram.send.call_args[0][0]
         assert "VELOCITY" in call_args
 
-    async def test_trips_at_11th_trade_supabase_logged(self, cb: CircuitBreaker, mock_supabase: AsyncMock) -> None:
+    async def test_trips_at_11th_trade_supabase_logged(
+        self, cb: CircuitBreaker, mock_supabase: AsyncMock
+    ) -> None:
         for _ in range(11):
             await cb.record_trade()
         mock_supabase.execute.assert_called_once()
@@ -76,7 +84,6 @@ class TestVelocityBreaker:
         self, cb: CircuitBreaker, fake_redis: object
     ) -> None:
         # Seed hour counter to limit; next trade trips it
-        from src.safety.circuit_breaker import _KEY_VEL_HOUR
         await cb._redis.set(_KEY_VEL_HOUR, "50")
         await cb.record_trade()
         can_trade, _ = await cb.check_can_trade()
@@ -141,7 +148,9 @@ class TestLossBreaker:
         can_trade, _ = await cb.check_can_trade()
         assert can_trade is True
 
-    async def test_trips_on_hourly_threshold(self, cb: CircuitBreaker, mock_telegram: AsyncMock) -> None:
+    async def test_trips_on_hourly_threshold(
+        self, cb: CircuitBreaker, mock_telegram: AsyncMock
+    ) -> None:
         await cb.record_outcome(pnl_usd=-101.0, won=False)
         can_trade, reason = await cb.check_can_trade()
         assert can_trade is False
@@ -194,7 +203,9 @@ class TestLossBreaker:
         flag = await cb._redis.get(_KEY_LOSS_MANUAL)
         assert flag is None
 
-    async def test_manual_reset_sends_telegram(self, cb: CircuitBreaker, mock_telegram: AsyncMock) -> None:
+    async def test_manual_reset_sends_telegram(
+        self, cb: CircuitBreaker, mock_telegram: AsyncMock
+    ) -> None:
         await cb.record_outcome(pnl_usd=-101.0, won=False)
         mock_telegram.reset_mock()
         await cb.reset_breaker("loss", reset_by="cli")
@@ -202,7 +213,9 @@ class TestLossBreaker:
         msg = mock_telegram.send.call_args[0][0]
         assert "reset" in msg.lower() or "✅" in msg
 
-    async def test_manual_reset_logs_supabase(self, cb: CircuitBreaker, mock_supabase: AsyncMock) -> None:
+    async def test_manual_reset_logs_supabase(
+        self, cb: CircuitBreaker, mock_supabase: AsyncMock
+    ) -> None:
         await cb.record_outcome(pnl_usd=-101.0, won=False)
         mock_supabase.reset_mock()
         await cb.reset_breaker("loss", reset_by="cli")
@@ -246,7 +259,9 @@ class TestAccuracyBreaker:
         can_trade, _ = await cb.check_can_trade()
         assert can_trade is True
 
-    async def test_trips_below_30pct_win_rate(self, cb: CircuitBreaker, mock_telegram: AsyncMock) -> None:
+    async def test_trips_below_30pct_win_rate(
+        self, cb: CircuitBreaker, mock_telegram: AsyncMock
+    ) -> None:
         # 5 WIN + 15 LOSS = 25% win rate
         for _ in range(5):
             await cb.record_outcome(pnl_usd=1.0, won=True)
@@ -270,7 +285,7 @@ class TestAccuracyBreaker:
         assert can_trade is False
 
     async def test_list_length_capped_at_window(self, cb: CircuitBreaker) -> None:
-        for i in range(30):
+        for _ in range(30):
             await cb.record_outcome(pnl_usd=1.0, won=True)
         length = await cb._redis.llen(_KEY_ACC_OUTCOMES)
         assert length == 20
@@ -310,7 +325,9 @@ class TestLatencyBreaker:
         can_trade, _ = await cb.check_can_trade()
         assert can_trade is True
 
-    async def test_trips_after_3_consecutive_slow(self, cb: CircuitBreaker, mock_telegram: AsyncMock) -> None:
+    async def test_trips_after_3_consecutive_slow(
+        self, cb: CircuitBreaker, mock_telegram: AsyncMock
+    ) -> None:
         for _ in range(3):
             await cb.record_latency(501.0)
         can_trade, _ = await cb.check_can_trade()
@@ -346,7 +363,9 @@ class TestLatencyBreaker:
         can_trade, _ = await cb.check_can_trade()
         assert can_trade is False
 
-    async def test_auto_reset_logs_event(self, cb: CircuitBreaker, mock_supabase: AsyncMock) -> None:
+    async def test_auto_reset_logs_event(
+        self, cb: CircuitBreaker, mock_supabase: AsyncMock
+    ) -> None:
         for _ in range(3):
             await cb.record_latency(501.0)
         await cb._redis.set(_KEY_LAT_RESET_AT, str(time.time() - 1))

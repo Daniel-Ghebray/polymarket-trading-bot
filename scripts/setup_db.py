@@ -105,7 +105,8 @@ CREATE TABLE IF NOT EXISTS circuit_breaker_events (
     id           UUID        NOT NULL DEFAULT gen_random_uuid() PRIMARY KEY,
     timestamp    TIMESTAMPTZ NOT NULL DEFAULT now(),
     session_id   TEXT        NOT NULL,
-    breaker_type TEXT        NOT NULL CHECK (breaker_type IN ('velocity', 'loss', 'accuracy', 'latency')),
+    breaker_type TEXT        NOT NULL
+        CHECK (breaker_type IN ('velocity', 'loss', 'accuracy', 'latency')),
     event_type   TEXT        NOT NULL CHECK (event_type IN ('tripped', 'reset', 'auto_reset')),
     reason       TEXT        NOT NULL,
     context      JSONB       NOT NULL DEFAULT '{}',
@@ -226,16 +227,28 @@ CREATE TABLE IF NOT EXISTS connection_events (
 
 # Indexes — all IF NOT EXISTS (PostgreSQL 9.5+)
 _INDEXES = [
-    "CREATE INDEX IF NOT EXISTS idx_edge_obs_market ON edge_observations (market_id, timestamp DESC);",
-    "CREATE INDEX IF NOT EXISTS idx_edge_obs_size ON edge_observations (edge_size DESC, timestamp DESC);",
+    (
+        "CREATE INDEX IF NOT EXISTS idx_edge_obs_market "
+        "ON edge_observations (market_id, timestamp DESC);"
+    ),
+    (
+        "CREATE INDEX IF NOT EXISTS idx_edge_obs_size "
+        "ON edge_observations (edge_size DESC, timestamp DESC);"
+    ),
     "CREATE INDEX IF NOT EXISTS idx_edge_obs_session ON edge_observations (session_id);",
     (
         "CREATE INDEX IF NOT EXISTS idx_edge_obs_threshold "
         "ON edge_observations (above_min_threshold, timestamp DESC) "
         "WHERE above_min_threshold = true;"
     ),
-    "CREATE INDEX IF NOT EXISTS idx_cb_events_session ON circuit_breaker_events (session_id, timestamp DESC);",
-    "CREATE INDEX IF NOT EXISTS idx_cb_events_breaker ON circuit_breaker_events (breaker_type, timestamp DESC);",
+    (
+        "CREATE INDEX IF NOT EXISTS idx_cb_events_session "
+        "ON circuit_breaker_events (session_id, timestamp DESC);"
+    ),
+    (
+        "CREATE INDEX IF NOT EXISTS idx_cb_events_breaker "
+        "ON circuit_breaker_events (breaker_type, timestamp DESC);"
+    ),
     (
         "CREATE INDEX IF NOT EXISTS idx_cb_events_tripped "
         "ON circuit_breaker_events (event_type, timestamp DESC) "

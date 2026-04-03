@@ -52,7 +52,8 @@ class PositionSizeResult:
     hard_cap_fraction: float
     applied_fraction: float
     confidence_multiplier: float
-    cap_reason: str  # "kelly" | "hard_cap" | "exposure_cap" | "daily_loss_limit" | "below_threshold"
+    # "kelly" | "hard_cap" | "exposure_cap" | "daily_loss_limit" | "below_threshold"
+    cap_reason: str
     reasoning: str
     allowed: bool
 
@@ -68,9 +69,9 @@ class PositionSizer:
 
     def __init__(
         self,
-        redis_client: "RedisClient",
-        telegram: "AsyncMock",
-        settings: "Settings",
+        redis_client: RedisClient,
+        telegram: AsyncMock,
+        settings: Settings,
     ) -> None:
         self._redis = redis_client
         self._telegram = telegram

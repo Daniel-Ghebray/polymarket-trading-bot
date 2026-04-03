@@ -26,12 +26,11 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from src.alerts.telegram import AlertLevel, TelegramAlerter
-from src.config.settings import Settings
-from src.storage.redis_client import RedisClient, RedisUnavailableError
 from src.storage.supabase_client import SupabaseClient, SupabaseUnavailableError
 
 if TYPE_CHECKING:
-    pass
+    from src.config.settings import Settings
+    from src.storage.redis_client import RedisClient
 
 logger = logging.getLogger(__name__)
 

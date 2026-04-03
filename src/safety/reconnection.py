@@ -14,10 +14,10 @@ Spec: docs/specs/reconnection.md
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -27,6 +27,8 @@ from src.storage.redis_client import RedisUnavailableError
 from src.storage.supabase_client import SupabaseUnavailableError
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from src.alerts.telegram import TelegramAlerter
     from src.config.settings import Settings
     from src.storage.redis_client import RedisClient
@@ -219,10 +221,8 @@ class ReconnectionManager:
         self._running = False
         if self._monitor_task is not None:
             self._monitor_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._monitor_task
-            except asyncio.CancelledError:
-                pass
             self._monitor_task = None
         logger.info("Reconnection monitoring stopped")
 
@@ -466,10 +466,8 @@ class ReconnectionManager:
             downtime_s,
             extra={"feed": feed_name, "max_attempts": max_attempts, "downtime_s": downtime_s},
         )
-        try:
+        with contextlib.suppress(RedisUnavailableError):
             await self._redis.incr_with_ttl(_KEY_DISC_COUNT.format(name=feed_name), 86400)
-        except RedisUnavailableError:
-            pass
 
         await self._telegram.send(
             f"CRITICAL: Cannot reconnect to {feed_name} after {max_attempts} attempts. "
