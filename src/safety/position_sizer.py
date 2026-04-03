@@ -200,9 +200,7 @@ class PositionSizer:
                     f"DAILY LOSS LIMIT: Down {pct_down:.1f}% today. No new trades."
                 )
                 await self._redis.set("pos:daily_loss_alerted", "1", ttl_seconds=_TTL_ONE_DAY)
-            logger.warning(
-                "Daily loss limit hit: pnl=%.2f limit=%.2f", daily_pnl, loss_limit
-            )
+            logger.warning("Daily loss limit hit: pnl=%.2f limit=%.2f", daily_pnl, loss_limit)
             return PositionSizeResult(
                 size_usd=0.0,
                 shares=0,
@@ -242,9 +240,7 @@ class PositionSizer:
         available = max_exposure - current_exposure
 
         if available <= 0.0:
-            logger.info(
-                "Exposure cap: exposure=%.2f max=%.2f", current_exposure, max_exposure
-            )
+            logger.info("Exposure cap: exposure=%.2f max=%.2f", current_exposure, max_exposure)
             return PositionSizeResult(
                 size_usd=0.0,
                 shares=0,
@@ -276,9 +272,7 @@ class PositionSizer:
         shares = int(size_usd / entry_price) if entry_price > 0 else 0
         exposure_pct = current_exposure / capital * 100
         confidence_label = (
-            "HIGH" if confidence_mult == 1.0
-            else "MEDIUM" if confidence_mult == 0.5
-            else "LOW"
+            "HIGH" if confidence_mult == 1.0 else "MEDIUM" if confidence_mult == 0.5 else "LOW"
         )
 
         reasoning = (
@@ -321,9 +315,7 @@ class PositionSizer:
         await self._redis.incr_with_ttl("pos:trade_count_today", _TTL_ONE_DAY)
         logger.debug("record_open: market=%s size=%.2f", market_id, size_usd)
 
-    async def record_close(
-        self, market_id: str, size_usd: float, pnl_usd: float
-    ) -> None:
+    async def record_close(self, market_id: str, size_usd: float, pnl_usd: float) -> None:
         """Record a closed position in Redis.
 
         Decrements total exposure, clears per-market exposure, and updates
@@ -343,9 +335,7 @@ class PositionSizer:
         if not pnl_existed:
             await self._redis.expire("pos:daily_pnl", _TTL_ONE_DAY)
 
-        logger.debug(
-            "record_close: market=%s size=%.2f pnl=%.2f", market_id, size_usd, pnl_usd
-        )
+        logger.debug("record_close: market=%s size=%.2f pnl=%.2f", market_id, size_usd, pnl_usd)
 
     async def get_exposure(self) -> dict:
         """Return current exposure breakdown for dashboard/logging.

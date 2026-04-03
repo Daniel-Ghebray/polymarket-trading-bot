@@ -368,6 +368,4 @@ class RateLimiter:
                     f"RATE LIMIT WARNING: {count} hits on {exchange} in last hour"
                 )
                 await self._redis.set(alerted_key, "1", ttl_seconds=_TTL_ONE_HOUR)
-                logger.warning(
-                    "Rate limit warning sent: exchange=%s hits=%d", exchange, count
-                )
+                logger.warning("Rate limit warning sent: exchange=%s hits=%d", exchange, count)

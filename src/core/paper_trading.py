@@ -84,11 +84,11 @@ class PaperPosition:
     order_id: str
     market_id: str
     slug: str
-    side: str              # "YES" | "NO"
+    side: str  # "YES" | "NO"
     shares: int
     entry_price: float
     size_usd: float
-    opened_at: str         # ISO timestamp
+    opened_at: str  # ISO timestamp
     resolution_time: datetime
     strike_price: float
     signal_edge: float
@@ -256,20 +256,24 @@ class PaperTradingEngine:
         async def _noop() -> bool:
             return True
 
-        self._rc.register_feed(FeedConfig(
-            name="binance_btc",
-            heartbeat_timeout_s=self._settings.heartbeat_timeout_s,
-            reconnect_callback=_noop,
-            validate_callback=_validate_binance,
-            max_reconnect_attempts=self._settings.reconnect_max_attempts,
-        ))
-        self._rc.register_feed(FeedConfig(
-            name="polymarket_prices",
-            heartbeat_timeout_s=self._settings.rc_default_heartbeat_timeout_s * 2,
-            reconnect_callback=_noop,
-            validate_callback=_noop,
-            max_reconnect_attempts=self._settings.rc_max_reconnect_attempts,
-        ))
+        self._rc.register_feed(
+            FeedConfig(
+                name="binance_btc",
+                heartbeat_timeout_s=self._settings.heartbeat_timeout_s,
+                reconnect_callback=_noop,
+                validate_callback=_validate_binance,
+                max_reconnect_attempts=self._settings.reconnect_max_attempts,
+            )
+        )
+        self._rc.register_feed(
+            FeedConfig(
+                name="polymarket_prices",
+                heartbeat_timeout_s=self._settings.rc_default_heartbeat_timeout_s * 2,
+                reconnect_callback=_noop,
+                validate_callback=_noop,
+                max_reconnect_attempts=self._settings.rc_max_reconnect_attempts,
+            )
+        )
         await self._rc.start_monitoring()
 
         await self._telegram.send(
@@ -285,9 +289,7 @@ class PaperTradingEngine:
         self._resolution_task = asyncio.create_task(
             self._resolution_monitor(), name="resolution-monitor"
         )
-        self._rotation_task = asyncio.create_task(
-            self._rotation_loop(), name="contract-rotation"
-        )
+        self._rotation_task = asyncio.create_task(self._rotation_loop(), name="contract-rotation")
         try:
             await self._binance_feed.start()
         finally:
@@ -529,8 +531,7 @@ class PaperTradingEngine:
         # trading: entries are added at fill and removed only at contract resolution.
         if any(p.market_id == spec.market_id for p in self._active_positions.values()):
             existing = next(
-                p for p in self._active_positions.values()
-                if p.market_id == spec.market_id
+                p for p in self._active_positions.values() if p.market_id == spec.market_id
             )
             return await _skip(
                 "duplicate_order",
@@ -613,9 +614,9 @@ class PaperTradingEngine:
                 signal_hash=signal_hash,
             )
             await self._om.transition(order_id, OrderState.SUBMITTED, reason="paper:submitted")
-            await self._om.transition(order_id, OrderState.PENDING,   reason="paper:pending")
+            await self._om.transition(order_id, OrderState.PENDING, reason="paper:pending")
             await self._om.transition(order_id, OrderState.CONFIRMED, reason="paper:confirmed")
-            await self._om.transition(order_id, OrderState.FILLED,    reason="paper:filled")
+            await self._om.transition(order_id, OrderState.FILLED, reason="paper:filled")
         except DuplicateOrderError as exc:
             logger.warning("Duplicate blocked at create", extra={"error": str(exc)})
             return ""
@@ -674,9 +675,7 @@ class PaperTradingEngine:
         )
 
         # Track open position
-        resolution_dt = datetime.fromtimestamp(
-            spec.resolution_timestamp_ms / 1000, tz=UTC
-        )
+        resolution_dt = datetime.fromtimestamp(spec.resolution_timestamp_ms / 1000, tz=UTC)
         self._active_positions[order_id] = PaperPosition(
             order_id=order_id,
             market_id=spec.market_id,
@@ -797,8 +796,7 @@ class PaperTradingEngine:
         # Telegram outcome alert
         if signal_was_correct:
             await self._telegram.send(
-                f"WIN +${pnl_usd:.2f} | edge was correct | "
-                f"total P&L: ${self._total_pnl:+.2f}",
+                f"WIN +${pnl_usd:.2f} | edge was correct | " f"total P&L: ${self._total_pnl:+.2f}",
                 AlertLevel.INFO,
             )
         else:
@@ -857,14 +855,15 @@ class PaperTradingEngine:
         """Send the daily P&L summary via Telegram."""
         win_rate_pct = (self._total_wins / self._total_trades * 100) if self._total_trades else 0.0
         losses = self._total_trades - self._total_wins
-        await self._telegram.send_daily_summary([
-            f"Session: {self._session_id}",
-            f"Trades: {self._total_trades} | "
-            f"W/L: {self._total_wins}/{losses}",
-            f"P&L: ${self._total_pnl:+.2f}",
-            f"Win rate: {win_rate_pct:.1f}%",
-            f"Open positions: {len(self._active_positions)}",
-        ])
+        await self._telegram.send_daily_summary(
+            [
+                f"Session: {self._session_id}",
+                f"Trades: {self._total_trades} | " f"W/L: {self._total_wins}/{losses}",
+                f"P&L: ${self._total_pnl:+.2f}",
+                f"Win rate: {win_rate_pct:.1f}%",
+                f"Open positions: {len(self._active_positions)}",
+            ]
+        )
 
     # ------------------------------------------------------------------
     # Helpers

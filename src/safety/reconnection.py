@@ -311,9 +311,7 @@ class ReconnectionManager:
                             age_s,
                             extra={"feed": name, "age_s": age_s},
                         )
-                        await self._redis.set(
-                            _KEY_STATUS.format(name=name), _STATUS_DISCONNECTED
-                        )
+                        await self._redis.set(_KEY_STATUS.format(name=name), _STATUS_DISCONNECTED)
                         await self._log_event(
                             name, "disconnected", error=f"No message for {age_s:.1f}s"
                         )
@@ -325,9 +323,7 @@ class ReconnectionManager:
                     await self._track_uptime(name)
 
             except RedisUnavailableError:
-                logger.warning(
-                    "Redis unavailable checking heartbeat", extra={"feed": name}
-                )
+                logger.warning("Redis unavailable checking heartbeat", extra={"feed": name})
 
     # ------------------------------------------------------------------
     # Internal — reconnection
@@ -338,9 +334,7 @@ class ReconnectionManager:
         try:
             success = await self._reconnect_feed(feed_name, disconnect_epoch)
             if not success:
-                await self._redis.set(
-                    _KEY_STATUS.format(name=feed_name), _STATUS_DISCONNECTED
-                )
+                await self._redis.set(_KEY_STATUS.format(name=feed_name), _STATUS_DISCONNECTED)
         except Exception as exc:
             logger.error(
                 "Unhandled error in reconnect task",

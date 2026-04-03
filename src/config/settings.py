@@ -124,10 +124,10 @@ class Settings(BaseSettings):
     log_format: str = "json"
 
     # === Rich Logging (Concern 12) ===
-    log_enabled: bool = True           # Master switch — set False to disable all DB logging
-    log_skip_signals: bool = True      # Log skipped signals (can be noisy at high volume)
-    log_batch_size: int = 1            # Flush every N logs (1 = immediate)
-    trading_mode: str = "paper"        # "paper" | "live" — stamped on every log row
+    log_enabled: bool = True  # Master switch — set False to disable all DB logging
+    log_skip_signals: bool = True  # Log skipped signals (can be noisy at high volume)
+    log_batch_size: int = 1  # Flush every N logs (1 = immediate)
+    trading_mode: str = "paper"  # "paper" | "live" — stamped on every log row
 
     # === Clock Sync ===
     clock_sync_interval_minutes: int = 60
@@ -154,22 +154,22 @@ class Settings(BaseSettings):
     discovery_min_liquidity_usd: float = 100.0  # Skip markets with < $100 liquidity
 
     # === Reconnection Logic (Concern 4) ===
-    rc_heartbeat_check_interval_s: float = 1.0   # Check all feeds every 1s
+    rc_heartbeat_check_interval_s: float = 1.0  # Check all feeds every 1s
     rc_default_heartbeat_timeout_s: float = 5.0  # Default per-feed timeout
-    rc_max_reconnect_attempts: int = 10           # Give up after this many attempts
-    rc_max_backoff_s: float = 60.0               # Cap exponential backoff at 60s
-    rc_uptime_alert_threshold: float = 0.99      # Alert if feed uptime < 99% today
-    rc_data_freshness_tolerance_s: float = 2.0   # Max acceptable age of first post-reconnect msg
-    rc_min_alert_downtime_s: float = 60.0        # Suppress Telegram for short reconnects
+    rc_max_reconnect_attempts: int = 10  # Give up after this many attempts
+    rc_max_backoff_s: float = 60.0  # Cap exponential backoff at 60s
+    rc_uptime_alert_threshold: float = 0.99  # Alert if feed uptime < 99% today
+    rc_data_freshness_tolerance_s: float = 2.0  # Max acceptable age of first post-reconnect msg
+    rc_min_alert_downtime_s: float = 60.0  # Suppress Telegram for short reconnects
 
     # === Paper Trading (Concern PT) ===
-    pt_enabled: bool = True                       # Master switch for paper trading
-    pt_taker_fee: float = 0.072                   # Polymarket taker fee (7.2%)
-    pt_signal_check_interval_s: float = 0.1       # Signal detection cycle interval
-    pt_resolution_check_interval_s: float = 1.0   # Expired position check interval
-    pt_trade_alert_enabled: bool = True           # Telegram per-trade alerts
-    pt_daily_summary_enabled: bool = True         # Daily summary at midnight UTC
-    pt_max_concurrent_positions: int = 10         # Max open positions at once
+    pt_enabled: bool = True  # Master switch for paper trading
+    pt_taker_fee: float = 0.072  # Polymarket taker fee (7.2%)
+    pt_signal_check_interval_s: float = 0.1  # Signal detection cycle interval
+    pt_resolution_check_interval_s: float = 1.0  # Expired position check interval
+    pt_trade_alert_enabled: bool = True  # Telegram per-trade alerts
+    pt_daily_summary_enabled: bool = True  # Daily summary at midnight UTC
+    pt_max_concurrent_positions: int = 10  # Max open positions at once
 
     # === Order State Management (Concern 8) ===
     os_confirmation_poll_interval_s: float = 2.0  # Poll every 2s for confirmation

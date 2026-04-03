@@ -224,10 +224,17 @@ class TestLogTrade:
                 edge_at_detection=0.1,
             ),
             OrderContext(
-                order_id="o1", side="YES", shares=1,
-                entry_price=0.5, expected_price=0.5, slippage=0.0,
-                position_size_usd=1.0, kelly_fraction=0.1, applied_fraction=0.02,
-                confidence_multiplier=1.0, cap_reason="none",
+                order_id="o1",
+                side="YES",
+                shares=1,
+                entry_price=0.5,
+                expected_price=0.5,
+                slippage=0.0,
+                position_size_usd=1.0,
+                kelly_fraction=0.1,
+                applied_fraction=0.02,
+                confidence_multiplier=1.0,
+                cap_reason="none",
             ),
             ExecutionContext(execution_latency_ms=10.0),
             SafetySnapshot(
@@ -260,9 +267,7 @@ _SKIP_REASONS = [
 
 
 class TestLogSkip:
-    async def test_returns_log_id(
-        self, tl: TradeLogger, market, signal, safety_snap
-    ) -> None:
+    async def test_returns_log_id(self, tl: TradeLogger, market, signal, safety_snap) -> None:
         log_id = await tl.log_skip(
             "sess-001", market, signal, "edge_below_threshold", "Edge 3% < 5%", safety_snap
         )
@@ -356,15 +361,11 @@ class TestLogOutcome:
         log_id = await tl.log_outcome("ord_xyz789", outcome)
         assert log_id == FAKE_LOG_ID
 
-    async def test_calls_fetch_one_once(
-        self, tl: TradeLogger, mock_db: AsyncMock, outcome
-    ) -> None:
+    async def test_calls_fetch_one_once(self, tl: TradeLogger, mock_db: AsyncMock, outcome) -> None:
         await tl.log_outcome("ord_xyz789", outcome)
         mock_db.fetch_one.assert_called_once()
 
-    async def test_sql_is_update(
-        self, tl: TradeLogger, mock_db: AsyncMock, outcome
-    ) -> None:
+    async def test_sql_is_update(self, tl: TradeLogger, mock_db: AsyncMock, outcome) -> None:
         await tl.log_outcome("ord_xyz789", outcome)
         sql: str = mock_db.fetch_one.call_args[0][0]
         assert "UPDATE trade_logs" in sql
@@ -372,16 +373,12 @@ class TestLogOutcome:
         assert "'outcome'" in sql
         assert "RETURNING id" in sql
 
-    async def test_order_id_is_bound(
-        self, tl: TradeLogger, mock_db: AsyncMock, outcome
-    ) -> None:
+    async def test_order_id_is_bound(self, tl: TradeLogger, mock_db: AsyncMock, outcome) -> None:
         await tl.log_outcome("ord_xyz789", outcome)
         args = mock_db.fetch_one.call_args[0]
         assert "ord_xyz789" in args
 
-    async def test_pnl_is_bound(
-        self, tl: TradeLogger, mock_db: AsyncMock, outcome
-    ) -> None:
+    async def test_pnl_is_bound(self, tl: TradeLogger, mock_db: AsyncMock, outcome) -> None:
         await tl.log_outcome("ord_xyz789", outcome)
         args = mock_db.fetch_one.call_args[0]
         assert 54.90 in args
@@ -419,9 +416,7 @@ class TestLogOutcome:
 
 
 class TestGetSessionSummary:
-    async def test_returns_correct_counts(
-        self, tl: TradeLogger, mock_db: AsyncMock
-    ) -> None:
+    async def test_returns_correct_counts(self, tl: TradeLogger, mock_db: AsyncMock) -> None:
         mock_db.fetch_one.return_value = {
             "trade_count": 10,
             "skip_count": 25,
@@ -436,9 +431,7 @@ class TestGetSessionSummary:
         assert summary["wins"] == 6
         assert summary["total_pnl_usd"] == pytest.approx(123.45)
 
-    async def test_win_rate_calculated_correctly(
-        self, tl: TradeLogger, mock_db: AsyncMock
-    ) -> None:
+    async def test_win_rate_calculated_correctly(self, tl: TradeLogger, mock_db: AsyncMock) -> None:
         mock_db.fetch_one.return_value = {
             "trade_count": 5,
             "skip_count": 0,
@@ -463,21 +456,20 @@ class TestGetSessionSummary:
         assert summary["win_rate"] == 0.0
         assert summary["total_pnl_usd"] == 0.0
 
-    async def test_empty_result_returns_defaults(
-        self, tl: TradeLogger, mock_db: AsyncMock
-    ) -> None:
+    async def test_empty_result_returns_defaults(self, tl: TradeLogger, mock_db: AsyncMock) -> None:
         mock_db.fetch_one.return_value = None
         summary = await tl.get_session_summary("unknown-session")
         assert summary["trade_count"] == 0
         assert summary["win_rate"] == 0.0
         assert summary["total_pnl_usd"] == 0.0
 
-    async def test_session_id_passed_to_query(
-        self, tl: TradeLogger, mock_db: AsyncMock
-    ) -> None:
+    async def test_session_id_passed_to_query(self, tl: TradeLogger, mock_db: AsyncMock) -> None:
         mock_db.fetch_one.return_value = {
-            "trade_count": 0, "skip_count": 0,
-            "outcome_count": 0, "wins": 0, "total_pnl_usd": None,
+            "trade_count": 0,
+            "skip_count": 0,
+            "outcome_count": 0,
+            "wins": 0,
+            "total_pnl_usd": None,
         }
         await tl.get_session_summary("target-session")
         args = mock_db.fetch_one.call_args[0]
@@ -490,9 +482,7 @@ class TestGetSessionSummary:
 
 
 class TestGetSkipSummary:
-    async def test_returns_reason_counts(
-        self, tl: TradeLogger, mock_db: AsyncMock
-    ) -> None:
+    async def test_returns_reason_counts(self, tl: TradeLogger, mock_db: AsyncMock) -> None:
         mock_db.fetch_many.return_value = [
             {"skip_reason": "edge_below_threshold", "cnt": 42},
             {"skip_reason": "signal_too_old", "cnt": 7},
@@ -503,16 +493,12 @@ class TestGetSkipSummary:
         assert summary["signal_too_old"] == 7
         assert summary["circuit_breaker_halted"] == 3
 
-    async def test_empty_when_no_skips(
-        self, tl: TradeLogger, mock_db: AsyncMock
-    ) -> None:
+    async def test_empty_when_no_skips(self, tl: TradeLogger, mock_db: AsyncMock) -> None:
         mock_db.fetch_many.return_value = []
         summary = await tl.get_skip_summary("sess-001")
         assert summary == {}
 
-    async def test_session_id_passed_to_query(
-        self, tl: TradeLogger, mock_db: AsyncMock
-    ) -> None:
+    async def test_session_id_passed_to_query(self, tl: TradeLogger, mock_db: AsyncMock) -> None:
         mock_db.fetch_many.return_value = []
         await tl.get_skip_summary("my-session")
         args = mock_db.fetch_many.call_args[0]
@@ -567,10 +553,17 @@ class TestEdgeCases:
             MarketContext(id="m1", type="t1"),
             minimal_signal,
             OrderContext(
-                order_id="o1", side="YES", shares=10,
-                entry_price=0.4, expected_price=0.4, slippage=0.0,
-                position_size_usd=4.0, kelly_fraction=0.05, applied_fraction=0.02,
-                confidence_multiplier=0.25, cap_reason="confidence_tier",
+                order_id="o1",
+                side="YES",
+                shares=10,
+                entry_price=0.4,
+                expected_price=0.4,
+                slippage=0.0,
+                position_size_usd=4.0,
+                kelly_fraction=0.05,
+                applied_fraction=0.02,
+                confidence_multiplier=0.25,
+                cap_reason="confidence_tier",
             ),
             ExecutionContext(execution_latency_ms=55.0),
             SafetySnapshot(
@@ -585,9 +578,7 @@ class TestEdgeCases:
         args = mock_db.fetch_one.call_args[0]
         assert None in args  # edge_at_submission=None and edge_decay=None
 
-    async def test_log_skip_with_partial_snapshot(
-        self, mock_db: AsyncMock, market, signal
-    ) -> None:
+    async def test_log_skip_with_partial_snapshot(self, mock_db: AsyncMock, market, signal) -> None:
         """Safety snapshot with only some keys — missing keys become None."""
         settings = Settings(log_enabled=True, log_skip_signals=True, trading_mode="paper")
         tl = TradeLogger(supabase_client=mock_db, settings=settings)

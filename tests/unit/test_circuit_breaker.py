@@ -80,9 +80,7 @@ class TestVelocityBreaker:
         call_args = mock_supabase.execute.call_args[0]
         assert "tripped" in call_args
 
-    async def test_trips_on_hourly_limit(
-        self, cb: CircuitBreaker, fake_redis: object
-    ) -> None:
+    async def test_trips_on_hourly_limit(self, cb: CircuitBreaker, fake_redis: object) -> None:
         # Seed hour counter to limit; next trade trips it
         await cb._redis.set(_KEY_VEL_HOUR, "50")
         await cb.record_trade()

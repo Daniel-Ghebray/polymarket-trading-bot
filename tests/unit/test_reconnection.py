@@ -240,9 +240,7 @@ class TestHeartbeatDetection:
         status = await fake_redis.get(_KEY_STATUS.format(name="binance_btc"))
         assert status == _STATUS_DISCONNECTED
 
-    async def test_no_last_message_skipped(
-        self, manager: ReconnectionManager, fake_redis
-    ) -> None:
+    async def test_no_last_message_skipped(self, manager: ReconnectionManager, fake_redis) -> None:
         """Feed with no last_message (never active) is not flagged dead."""
         manager.register_feed(_make_feed("binance_btc", timeout=5.0))
         # No report_message called — last_message key absent
@@ -339,9 +337,7 @@ class TestReconnectionBackoff:
     async def test_backoff_attempt_0_waits_1s(self, manager: ReconnectionManager) -> None:
         """Attempt 0 (first try) → wait min(2^0, 60) = 1s."""
         reconnect_cb = _make_callbacks([False, False, True])
-        manager.register_feed(
-            _make_feed("binance_btc", reconnect_cb=reconnect_cb, max_attempts=3)
-        )
+        manager.register_feed(_make_feed("binance_btc", reconnect_cb=reconnect_cb, max_attempts=3))
         sleep_calls: list[float] = []
 
         async def capture_sleep(s: float) -> None:
@@ -369,9 +365,7 @@ class TestReconnectionBackoff:
         """Attempt 4 (fifth try) → wait min(2^4, 60) = 16s."""
         # Need max_attempts >= 5; fail 4 times then succeed
         reconnect_cb = _make_callbacks([False, False, False, False, True])
-        manager.register_feed(
-            _make_feed("binance_btc", reconnect_cb=reconnect_cb, max_attempts=5)
-        )
+        manager.register_feed(_make_feed("binance_btc", reconnect_cb=reconnect_cb, max_attempts=5))
         sleep_calls: list[float] = []
 
         async def capture_sleep(s: float) -> None:
@@ -387,9 +381,7 @@ class TestReconnectionBackoff:
         # Fail 7 times, succeed on 8th (index 7)
         successes = [False] * 7 + [True]
         reconnect_cb = _make_callbacks(successes)
-        manager.register_feed(
-            _make_feed("binance_btc", reconnect_cb=reconnect_cb, max_attempts=8)
-        )
+        manager.register_feed(_make_feed("binance_btc", reconnect_cb=reconnect_cb, max_attempts=8))
         sleep_calls: list[float] = []
 
         async def capture_sleep(s: float) -> None:
@@ -441,10 +433,7 @@ class TestMaxAttemptsExhausted:
             await manager._reconnect_feed("binance_btc", time.time() - 30)
 
         # Find the CRITICAL call
-        critical_calls = [
-            c for c in mock_telegram.send.call_args_list
-            if "CRITICAL" in str(c)
-        ]
+        critical_calls = [c for c in mock_telegram.send.call_args_list if "CRITICAL" in str(c)]
         assert len(critical_calls) >= 1
         assert "binance_btc" in str(critical_calls[0])
 
@@ -654,10 +643,7 @@ class TestUptimeTracking:
         mock_telegram.send.reset_mock()
         await manager._track_uptime("binance_btc")
 
-        warning_calls = [
-            c for c in mock_telegram.send.call_args_list
-            if "UPTIME WARNING" in str(c)
-        ]
+        warning_calls = [c for c in mock_telegram.send.call_args_list if "UPTIME WARNING" in str(c)]
         assert len(warning_calls) == 0
 
     async def test_uptime_alert_sent_below_threshold(
@@ -671,10 +657,7 @@ class TestUptimeTracking:
         mock_telegram.send.reset_mock()
         await manager._track_uptime("binance_btc")
 
-        warning_calls = [
-            c for c in mock_telegram.send.call_args_list
-            if "UPTIME WARNING" in str(c)
-        ]
+        warning_calls = [c for c in mock_telegram.send.call_args_list if "UPTIME WARNING" in str(c)]
         assert len(warning_calls) == 1
         assert "binance_btc" in str(warning_calls[0])
 
@@ -690,10 +673,7 @@ class TestUptimeTracking:
         await manager._track_uptime("binance_btc")
         await manager._track_uptime("binance_btc")
 
-        warning_calls = [
-            c for c in mock_telegram.send.call_args_list
-            if "UPTIME WARNING" in str(c)
-        ]
+        warning_calls = [c for c in mock_telegram.send.call_args_list if "UPTIME WARNING" in str(c)]
         assert len(warning_calls) == 1  # Only first call fires
 
     async def test_uptime_alert_flag_set_after_alert(
@@ -811,9 +791,7 @@ class TestDashboardMethods:
         statuses = await manager.get_feed_status()
         assert statuses["binance_btc"].current_reconnect_attempt == 3
 
-    async def test_get_uptime_stats_returns_all_feeds(
-        self, manager: ReconnectionManager
-    ) -> None:
+    async def test_get_uptime_stats_returns_all_feeds(self, manager: ReconnectionManager) -> None:
         manager.register_feed(_make_feed("binance_btc"))
         manager.register_feed(_make_feed("polymarket_midpoint"))
 
@@ -837,25 +815,19 @@ class TestDashboardMethods:
 
 
 class TestMonitorLifecycle:
-    async def test_start_monitoring_sets_running(
-        self, manager: ReconnectionManager
-    ) -> None:
+    async def test_start_monitoring_sets_running(self, manager: ReconnectionManager) -> None:
         manager.register_feed(_make_feed("binance_btc"))
         await manager.start_monitoring()
         assert manager._running is True
         await manager.stop_monitoring()
 
-    async def test_stop_monitoring_clears_running(
-        self, manager: ReconnectionManager
-    ) -> None:
+    async def test_stop_monitoring_clears_running(self, manager: ReconnectionManager) -> None:
         manager.register_feed(_make_feed("binance_btc"))
         await manager.start_monitoring()
         await manager.stop_monitoring()
         assert manager._running is False
 
-    async def test_start_monitoring_idempotent(
-        self, manager: ReconnectionManager
-    ) -> None:
+    async def test_start_monitoring_idempotent(self, manager: ReconnectionManager) -> None:
         manager.register_feed(_make_feed("binance_btc"))
         await manager.start_monitoring()
         task_before = manager._monitor_task

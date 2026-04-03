@@ -222,6 +222,7 @@ def engine(
 # Helpers to call gate directly (bypasses mock feed setup)
 # ---------------------------------------------------------------------------
 
+
 async def _run_gate(
     engine: PaperTradingEngine, signal: EdgeSignal | None = None
 ) -> tuple[bool, str]:
@@ -297,9 +298,7 @@ class TestSafetyGate:
         call_kwargs = mock_tl.log_skip.call_args.kwargs
         assert call_kwargs["skip_reason"] == "circuit_breaker_halted"
 
-    async def test_edge_below_threshold_returns_false(
-        self, engine: PaperTradingEngine
-    ) -> None:
+    async def test_edge_below_threshold_returns_false(self, engine: PaperTradingEngine) -> None:
         low_edge_signal = _make_signal(edge_size=0.02)  # below 5% threshold
         allowed, reason = await _run_gate(engine, low_edge_signal)
         assert allowed is False
@@ -310,9 +309,7 @@ class TestSafetyGate:
         allowed, _ = await _run_gate(engine, signal)
         assert allowed is True
 
-    async def test_duplicate_order_returns_false(
-        self, engine: PaperTradingEngine
-    ) -> None:
+    async def test_duplicate_order_returns_false(self, engine: PaperTradingEngine) -> None:
         # Simulate an already-open position on the same market
         engine._active_positions["existing_order"] = _make_open_position(
             order_id="existing_order", market_id="market_001"
@@ -363,9 +360,7 @@ class TestSafetyGate:
         call_kwargs = mock_tl.log_skip.call_args.kwargs
         assert call_kwargs["skip_reason"] == "rate_limited"
 
-    async def test_concurrent_position_cap_returns_false(
-        self, engine: PaperTradingEngine
-    ) -> None:
+    async def test_concurrent_position_cap_returns_false(self, engine: PaperTradingEngine) -> None:
         # Fill active positions to the max using distinct market IDs so the
         # per-market duplicate check does not fire before the concurrent cap.
         for i in range(TEST_SETTINGS.pt_max_concurrent_positions):
@@ -424,6 +419,7 @@ class TestSimulateOrder:
         self, engine: PaperTradingEngine, mock_om: AsyncMock
     ) -> None:
         from src.safety.order_state import OrderState
+
         await self._run_simulate(engine)
         # create_order called once
         mock_om.create_order.assert_called_once()
@@ -437,9 +433,7 @@ class TestSimulateOrder:
             OrderState.FILLED,
         ]
 
-    async def test_position_added_to_active_positions(
-        self, engine: PaperTradingEngine
-    ) -> None:
+    async def test_position_added_to_active_positions(self, engine: PaperTradingEngine) -> None:
         order_id = await self._run_simulate(engine)
         assert order_id in engine._active_positions
 
@@ -481,6 +475,7 @@ class TestSimulateOrder:
         self, engine: PaperTradingEngine, mock_om: AsyncMock
     ) -> None:
         from src.safety.order_state import DuplicateOrderError
+
         mock_om.create_order.side_effect = DuplicateOrderError("dup")
         order_id = await self._run_simulate(engine)
         assert order_id == ""
@@ -508,9 +503,7 @@ class TestSimulateOrder:
 class TestResolvePosition:
     """_resolve_position: P&L maths, win/loss accounting, system updates."""
 
-    async def test_yes_wins_when_price_above_strike(
-        self, engine: PaperTradingEngine
-    ) -> None:
+    async def test_yes_wins_when_price_above_strike(self, engine: PaperTradingEngine) -> None:
         engine._last_binance_price = _STRIKE + 500  # above strike
         pos = _make_open_position(side="YES", shares=100, entry_price=0.55)
         engine._active_positions[pos.order_id] = pos
@@ -519,9 +512,7 @@ class TestResolvePosition:
         assert round(engine._total_pnl, 2) == 41.76
         assert engine._total_wins == 1
 
-    async def test_yes_loses_when_price_below_strike(
-        self, engine: PaperTradingEngine
-    ) -> None:
+    async def test_yes_loses_when_price_below_strike(self, engine: PaperTradingEngine) -> None:
         engine._last_binance_price = _STRIKE - 500  # below strike
         pos = _make_open_position(side="YES", shares=100, entry_price=0.55)
         engine._active_positions[pos.order_id] = pos
@@ -530,9 +521,7 @@ class TestResolvePosition:
         assert round(engine._total_pnl, 2) == -55.0
         assert engine._total_wins == 0
 
-    async def test_no_wins_when_price_below_strike(
-        self, engine: PaperTradingEngine
-    ) -> None:
+    async def test_no_wins_when_price_below_strike(self, engine: PaperTradingEngine) -> None:
         engine._last_binance_price = _STRIKE - 500  # below strike → NO wins
         pos = _make_open_position(side="NO", shares=100, entry_price=0.45)
         engine._active_positions[pos.order_id] = pos
@@ -541,9 +530,7 @@ class TestResolvePosition:
         assert round(engine._total_pnl, 2) == 51.04
         assert engine._total_wins == 1
 
-    async def test_no_loses_when_price_above_strike(
-        self, engine: PaperTradingEngine
-    ) -> None:
+    async def test_no_loses_when_price_above_strike(self, engine: PaperTradingEngine) -> None:
         engine._last_binance_price = _STRIKE + 500  # above strike → YES wins, NO loses
         pos = _make_open_position(side="NO", shares=100, entry_price=0.45)
         engine._active_positions[pos.order_id] = pos
@@ -583,9 +570,7 @@ class TestResolvePosition:
             pnl_usd=pytest.approx(41.76, abs=0.01),
         )
 
-    async def test_outcome_logged(
-        self, engine: PaperTradingEngine, mock_tl: AsyncMock
-    ) -> None:
+    async def test_outcome_logged(self, engine: PaperTradingEngine, mock_tl: AsyncMock) -> None:
         engine._last_binance_price = _STRIKE + 500
         pos = _make_open_position()
         engine._active_positions[pos.order_id] = pos
@@ -679,9 +664,7 @@ class TestPositionAccounting:
         assert engine._total_trades == 0  # _total_trades updated by _on_signal, not resolve
         assert round(engine._total_pnl, 2) == round(41.76 * 2 - 55.0, 2)
 
-    async def test_all_positions_cleared_after_resolution(
-        self, engine: PaperTradingEngine
-    ) -> None:
+    async def test_all_positions_cleared_after_resolution(self, engine: PaperTradingEngine) -> None:
         engine._last_binance_price = _STRIKE + 500
 
         for i in range(4):
@@ -830,7 +813,6 @@ class TestPendingMarketsRaceCondition:
 
         # At most one position should have been created
         positions_on_market = [
-            p for p in engine._active_positions.values()
-            if p.market_id == contract.market_id
+            p for p in engine._active_positions.values() if p.market_id == contract.market_id
         ]
         assert len(positions_on_market) <= 1

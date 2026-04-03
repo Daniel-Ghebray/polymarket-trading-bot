@@ -35,9 +35,9 @@ def rl_settings() -> Settings:
     """Settings with tight limits for deterministic unit tests."""
     return Settings(
         rl_binance_market_data_limit=5,
-        rl_binance_market_data_window=60,   # long window → reject when at limit
+        rl_binance_market_data_window=60,  # long window → reject when at limit
         rl_binance_orders_limit=3,
-        rl_binance_orders_window=1,          # short window → wait path
+        rl_binance_orders_window=1,  # short window → wait path
         rl_polymarket_orders_limit=3,
         rl_polymarket_orders_window=1,
         rl_polymarket_market_data_limit=4,
@@ -94,9 +94,7 @@ class TestBasicAcquire:
         assert r3.headroom == 0  # 3 - 3
 
     @pytest.mark.asyncio
-    async def test_blocked_at_limit_with_long_ttl(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_blocked_at_limit_with_long_ttl(self, limiter: RateLimiter) -> None:
         """At limit with 60s TTL → blocked (TTL > max_wait 2s)."""
         await _exhaust(limiter, "binance", "market_data", 5)
         result = await limiter.acquire("binance", "market_data")
@@ -130,9 +128,7 @@ class TestBasicAcquire:
 
 class TestIsolation:
     @pytest.mark.asyncio
-    async def test_binance_limit_does_not_affect_polymarket(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_binance_limit_does_not_affect_polymarket(self, limiter: RateLimiter) -> None:
         """Exhausting Binance market_data does not block Polymarket orders."""
         await _exhaust(limiter, "binance", "market_data", 5)
         blocked = await limiter.acquire("binance", "market_data")
@@ -142,9 +138,7 @@ class TestIsolation:
         assert allowed.allowed is True
 
     @pytest.mark.asyncio
-    async def test_polymarket_limit_does_not_affect_binance(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_polymarket_limit_does_not_affect_binance(self, limiter: RateLimiter) -> None:
         """Exhausting Polymarket market_data does not block Binance orders."""
         await _exhaust(limiter, "polymarket", "market_data", 4)
         blocked = await limiter.acquire("polymarket", "market_data")
@@ -154,9 +148,7 @@ class TestIsolation:
         assert allowed.allowed is True
 
     @pytest.mark.asyncio
-    async def test_orders_limit_does_not_affect_market_data(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_orders_limit_does_not_affect_market_data(self, limiter: RateLimiter) -> None:
         """Exhausting Binance orders does not block Binance market_data."""
         await _exhaust(limiter, "binance", "market_data", 5)
         blocked = await limiter.acquire("binance", "market_data")
@@ -166,9 +158,7 @@ class TestIsolation:
         assert allowed.allowed is True
 
     @pytest.mark.asyncio
-    async def test_market_data_limit_does_not_affect_orders(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_market_data_limit_does_not_affect_orders(self, limiter: RateLimiter) -> None:
         """Exhausting Polymarket market_data (60s window) does not block orders."""
         await _exhaust(limiter, "polymarket", "market_data", 4)
         blocked = await limiter.acquire("polymarket", "market_data")
@@ -196,9 +186,7 @@ class TestWaitBehaviour:
         assert result.waited_ms == 0.0
 
     @pytest.mark.asyncio
-    async def test_waits_and_allows_when_ttl_within_max_wait(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_waits_and_allows_when_ttl_within_max_wait(self, limiter: RateLimiter) -> None:
         """orders window=1s → TTL ≈ 1s < max_wait 2s → sleep then allow."""
         await _exhaust(limiter, "binance", "orders", 3)
 
@@ -304,10 +292,9 @@ class TestBackoff429:
         assert result.wait_seconds == 8.0
 
     @pytest.mark.asyncio
-    async def test_fifth_429_triggers_circuit_breaker(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_fifth_429_triggers_circuit_breaker(self, limiter: RateLimiter) -> None:
         """On the 5th consecutive 429, CB is triggered, no retry."""
+
         async def fake_sleep(t: float) -> None:
             pass
 
@@ -332,17 +319,15 @@ class TestBackoff429:
                 await limiter.record_429("binance", "orders")
 
         critical_calls = [
-            c for c in mock_telegram.send.call_args_list
-            if "RATE LIMIT CRITICAL" in str(c)
+            c for c in mock_telegram.send.call_args_list if "RATE LIMIT CRITICAL" in str(c)
         ]
         assert len(critical_calls) == 1
         assert "binance" in str(critical_calls[0])
 
     @pytest.mark.asyncio
-    async def test_counter_resets_after_circuit_breaker(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_counter_resets_after_circuit_breaker(self, limiter: RateLimiter) -> None:
         """After CB triggers, counter resets — next call is attempt=1."""
+
         async def fake_sleep(t: float) -> None:
             pass
 
@@ -368,6 +353,7 @@ class TestBackoff429:
     @pytest.mark.asyncio
     async def test_reset_429_counter_clears_state(self, limiter: RateLimiter) -> None:
         """After reset, next record_429 starts at attempt=1."""
+
         async def fake_sleep(t: float) -> None:
             pass
 
@@ -383,10 +369,9 @@ class TestBackoff429:
         assert result.attempt == 1
 
     @pytest.mark.asyncio
-    async def test_backoff_counters_per_exchange_independent(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_backoff_counters_per_exchange_independent(self, limiter: RateLimiter) -> None:
         """429 counters are independent per exchange+endpoint."""
+
         async def fake_sleep(t: float) -> None:
             pass
 
@@ -415,10 +400,7 @@ class TestHourlyHitTracking:
         for _ in range(10):
             await limiter.acquire("binance", "market_data")
 
-        warning_calls = [
-            c for c in mock_telegram.send.call_args_list
-            if "WARNING" in str(c)
-        ]
+        warning_calls = [c for c in mock_telegram.send.call_args_list if "WARNING" in str(c)]
         assert len(warning_calls) == 0
 
     @pytest.mark.asyncio
@@ -430,10 +412,7 @@ class TestHourlyHitTracking:
         for _ in range(11):
             await limiter.acquire("binance", "market_data")
 
-        warning_calls = [
-            c for c in mock_telegram.send.call_args_list
-            if "WARNING" in str(c)
-        ]
+        warning_calls = [c for c in mock_telegram.send.call_args_list if "WARNING" in str(c)]
         assert len(warning_calls) == 1
 
     @pytest.mark.asyncio
@@ -445,17 +424,13 @@ class TestHourlyHitTracking:
         for _ in range(20):
             await limiter.acquire("binance", "market_data")
 
-        warning_calls = [
-            c for c in mock_telegram.send.call_args_list
-            if "WARNING" in str(c)
-        ]
+        warning_calls = [c for c in mock_telegram.send.call_args_list if "WARNING" in str(c)]
         assert len(warning_calls) == 1
 
     @pytest.mark.asyncio
-    async def test_hit_counter_incremented_on_429(
-        self, limiter: RateLimiter, fake_redis
-    ) -> None:
+    async def test_hit_counter_incremented_on_429(self, limiter: RateLimiter, fake_redis) -> None:
         """record_429 increments the hourly hit counter."""
+
         async def fake_sleep(t: float) -> None:
             pass
 
@@ -467,9 +442,7 @@ class TestHourlyHitTracking:
         assert int(raw) >= 1
 
     @pytest.mark.asyncio
-    async def test_hit_counters_are_per_exchange(
-        self, limiter: RateLimiter, fake_redis
-    ) -> None:
+    async def test_hit_counters_are_per_exchange(self, limiter: RateLimiter, fake_redis) -> None:
         """Hit counters are independent per exchange."""
         await _exhaust(limiter, "binance", "market_data", 5)
         await limiter.acquire("binance", "market_data")  # 1 binance hit
@@ -484,18 +457,13 @@ class TestHourlyHitTracking:
         assert poly_hits == 2
 
     @pytest.mark.asyncio
-    async def test_alert_contains_exchange_name(
-        self, limiter: RateLimiter, mock_telegram
-    ) -> None:
+    async def test_alert_contains_exchange_name(self, limiter: RateLimiter, mock_telegram) -> None:
         """Warning alert message includes the exchange name."""
         await _exhaust(limiter, "binance", "market_data", 5)
         for _ in range(11):
             await limiter.acquire("binance", "market_data")
 
-        warning_calls = [
-            c for c in mock_telegram.send.call_args_list
-            if "WARNING" in str(c)
-        ]
+        warning_calls = [c for c in mock_telegram.send.call_args_list if "WARNING" in str(c)]
         assert "binance" in str(warning_calls[0])
 
 
@@ -527,16 +495,12 @@ class TestHeadroom:
         assert headroom == 0
 
     @pytest.mark.asyncio
-    async def test_headroom_zero_for_unknown_endpoint(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_headroom_zero_for_unknown_endpoint(self, limiter: RateLimiter) -> None:
         headroom = await limiter.get_headroom("unknown", "endpoint")
         assert headroom == 0
 
     @pytest.mark.asyncio
-    async def test_acquire_result_headroom_matches_get_headroom(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_acquire_result_headroom_matches_get_headroom(self, limiter: RateLimiter) -> None:
         """headroom in AcquireResult == get_headroom() after same request."""
         result = await limiter.acquire("binance", "orders")
         headroom_via_method = await limiter.get_headroom("binance", "orders")
@@ -622,9 +586,7 @@ class TestRegisterLimit:
         assert r2.allowed is True  # waited and got fresh slot
 
     @pytest.mark.asyncio
-    async def test_new_exchange_can_be_registered(
-        self, limiter: RateLimiter
-    ) -> None:
+    async def test_new_exchange_can_be_registered(self, limiter: RateLimiter) -> None:
         """A new exchange+endpoint can be registered and limits enforced."""
         limiter.register_limit(
             RateLimitConfig(

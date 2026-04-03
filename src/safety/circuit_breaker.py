@@ -467,7 +467,8 @@ class CircuitBreaker:
             await self._redis.delete(_KEY_VEL_MINUTE, _KEY_VEL_HOUR, _KEY_VEL_RESET_AT)
             await self._restore_trading_if_all_clear()
             await self._log_event(
-                "velocity", "auto_reset",
+                "velocity",
+                "auto_reset",
                 "Velocity breaker auto-reset after timeout",
                 {"reset_at": vel_reset_raw},
                 reset_by="auto",
@@ -479,7 +480,8 @@ class CircuitBreaker:
             await self._redis.delete(_KEY_LAT_CONSEC, _KEY_LAT_RESET_AT)
             await self._restore_trading_if_all_clear()
             await self._log_event(
-                "latency", "auto_reset",
+                "latency",
+                "auto_reset",
                 "Latency breaker auto-reset after timeout",
                 {"reset_at": lat_reset_raw},
                 reset_by="auto",
