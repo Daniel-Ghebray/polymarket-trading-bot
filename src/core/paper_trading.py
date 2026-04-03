@@ -164,6 +164,11 @@ class PaperTradingEngine:
 
         self._session_id = session_id or f"paper_{uuid.uuid4().hex[:12]}"
         self._active_positions: dict[str, PaperPosition] = {}
+        # Markets currently being processed by a concurrent _on_signal task.
+        # Updated without an intervening await so the GIL guarantees atomicity.
+        # Prevents duplicate positions when multiple asyncio tasks all pass the
+        # _active_positions check before any of them writes to it.
+        self._pending_markets: set[str] = set()
         self._last_binance_price: float = 0.0
         self._start_time: float = 0.0
         self._running: bool = False
@@ -387,45 +392,57 @@ class PaperTradingEngine:
         if spec is None:
             return
 
-        # All contracts discovered are UP-side tokens (see market_discovery.py).
-        # UP signal → true_prob > market_prob → YES is underpriced → buy YES.
-        # DOWN signal → true_prob < market_prob → NO is underpriced → buy NO.
-        side = "YES" if signal.edge_direction == "UP" else "NO"
-        entry_price = signal.market_prob if side == "YES" else (1.0 - signal.market_prob)
-        detected_at = datetime.fromtimestamp(now_ms / 1000, tz=UTC).isoformat()
-
-        allowed, _reason = await self._safety_gate(
-            signal=signal,
-            spec=spec,
-            side=side,
-            entry_price=entry_price,
-            detected_at=detected_at,
-            now_ms=now_ms,
-        )
-        if not allowed:
+        # Claim this market synchronously before any await. Two concurrent tasks
+        # for the same market both read _active_positions as empty before either
+        # writes to it — the GIL gives no protection across await points. Because
+        # there is no await between the membership test and add(), only one task
+        # can enter per market at a time.
+        if spec.market_id in self._pending_markets:
             return
+        self._pending_markets.add(spec.market_id)
 
-        # Re-calculate position size for the order (gate has already approved it)
-        size_result = await self._ps.calculate_position_size(
-            edge=signal.edge_size,
-            entry_price=entry_price,
-            side=side,
-        )
-        if not size_result.allowed or size_result.shares == 0:
-            return
+        try:
+            # All contracts discovered are UP-side tokens (see market_discovery.py).
+            # UP signal → true_prob > market_prob → YES is underpriced → buy YES.
+            # DOWN signal → true_prob < market_prob → NO is underpriced → buy NO.
+            side = "YES" if signal.edge_direction == "UP" else "NO"
+            entry_price = signal.market_prob if side == "YES" else (1.0 - signal.market_prob)
+            detected_at = datetime.fromtimestamp(now_ms / 1000, tz=UTC).isoformat()
 
-        order_id = await self._simulate_order(
-            signal=signal,
-            spec=spec,
-            side=side,
-            entry_price=entry_price,
-            size_result=size_result,
-            detected_at=detected_at,
-            signal_age_ms=float(now_ms - signal.binance_timestamp_ms),
-            now_ms=now_ms,
-        )
-        if order_id:
-            self._total_trades += 1
+            allowed, _reason = await self._safety_gate(
+                signal=signal,
+                spec=spec,
+                side=side,
+                entry_price=entry_price,
+                detected_at=detected_at,
+                now_ms=now_ms,
+            )
+            if not allowed:
+                return
+
+            # Re-calculate position size for the order (gate has already approved it)
+            size_result = await self._ps.calculate_position_size(
+                edge=signal.edge_size,
+                entry_price=entry_price,
+                side=side,
+            )
+            if not size_result.allowed or size_result.shares == 0:
+                return
+
+            order_id = await self._simulate_order(
+                signal=signal,
+                spec=spec,
+                side=side,
+                entry_price=entry_price,
+                size_result=size_result,
+                detected_at=detected_at,
+                signal_age_ms=float(now_ms - signal.binance_timestamp_ms),
+                now_ms=now_ms,
+            )
+            if order_id:
+                self._total_trades += 1
+        finally:
+            self._pending_markets.discard(spec.market_id)
 
     async def _safety_gate(
         self,

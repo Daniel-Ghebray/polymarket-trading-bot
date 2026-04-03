@@ -755,3 +755,81 @@ class TestGetStatus:
         engine._active_positions["b"] = _make_open_position(order_id="b")
         status = await engine.get_status()
         assert status["open_positions"] == 2
+
+
+# ===========================================================================
+# TestPendingMarketsRaceCondition
+# ===========================================================================
+
+
+class TestPendingMarketsRaceCondition:
+    """_pending_markets prevents duplicate positions from concurrent tasks.
+
+    The race condition: multiple asyncio tasks spawned for the same market
+    all read _active_positions as empty before any of them writes to it.
+    _pending_markets is updated without an intervening await so the GIL
+    guarantees only one task can claim a market at a time.
+    """
+
+    async def test_second_concurrent_task_returns_immediately(
+        self, engine: PaperTradingEngine
+    ) -> None:
+        """If a market is already pending, _on_signal exits before the gate."""
+        contract = _make_contract()
+        engine._contracts = [contract]
+        signal = _make_signal()
+
+        # Pre-claim the market as if another task is in flight
+        engine._pending_markets.add(contract.market_id)
+
+        with patch.object(engine, "_safety_gate", new=AsyncMock()) as mock_gate:
+            await engine._on_signal(signal, _NOW_MS)
+            mock_gate.assert_not_called()
+
+    async def test_pending_market_cleared_after_gate_rejects(
+        self, engine: PaperTradingEngine, mock_cb: AsyncMock
+    ) -> None:
+        """Claim is released even when the safety gate rejects the signal."""
+        contract = _make_contract()
+        engine._contracts = [contract]
+        signal = _make_signal()
+
+        mock_cb.check_can_trade.return_value = (False, "halted")
+
+        await engine._on_signal(signal, _NOW_MS)
+
+        # Claim must be released so the next signal for this market can proceed
+        assert contract.market_id not in engine._pending_markets
+
+    async def test_pending_market_cleared_after_success(
+        self, engine: PaperTradingEngine, mock_om: AsyncMock
+    ) -> None:
+        """Claim is released after a position is successfully opened."""
+        contract = _make_contract()
+        engine._contracts = [contract]
+        signal = _make_signal()
+
+        await engine._on_signal(signal, _NOW_MS)
+
+        assert contract.market_id not in engine._pending_markets
+
+    async def test_concurrent_tasks_only_one_position_created(
+        self, engine: PaperTradingEngine
+    ) -> None:
+        """Two concurrent _on_signal calls for the same market create at most one position."""
+        contract = _make_contract()
+        engine._contracts = [contract]
+        signal = _make_signal()
+
+        # Run two concurrent tasks for the same market
+        await asyncio.gather(
+            engine._on_signal(signal, _NOW_MS),
+            engine._on_signal(signal, _NOW_MS),
+        )
+
+        # At most one position should have been created
+        positions_on_market = [
+            p for p in engine._active_positions.values()
+            if p.market_id == contract.market_id
+        ]
+        assert len(positions_on_market) <= 1
