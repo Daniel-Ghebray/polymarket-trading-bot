@@ -10,7 +10,6 @@ over TLS. Falls back gracefully — callers must handle RedisUnavailableError.
 
 from __future__ import annotations
 
-import builtins
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
@@ -20,6 +19,8 @@ from redis.exceptions import RedisError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 if TYPE_CHECKING:
+    import builtins
+
     from redis.asyncio import Redis
 
 logger = logging.getLogger(__name__)

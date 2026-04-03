@@ -183,8 +183,8 @@ class PositionSizer:
                 confidence_multiplier=0.0,
                 cap_reason="below_threshold",
                 reasoning=(
-                    f"Capital: ${capital:,.0f} | Edge: {edge*100:.1f}% | "
-                    f"Below minimum threshold {s.ps_min_edge_threshold*100:.0f}% — no trade"
+                    f"Capital: ${capital:,.0f} | Edge: {edge * 100:.1f}% | "
+                    f"Below minimum threshold {s.ps_min_edge_threshold * 100:.0f}% — no trade"
                 ),
                 allowed=False,
             )
@@ -250,8 +250,9 @@ class PositionSizer:
                 confidence_multiplier=confidence_mult,
                 cap_reason="exposure_cap",
                 reasoning=(
-                    f"Capital: ${capital:,.0f} | Edge: {edge*100:.1f}% | "
-                    f"Kelly: {kelly_fraction*100:.1f}% | Applied: {applied_fraction*100:.1f}% | "
+                    f"Capital: ${capital:,.0f} | Edge: {edge * 100:.1f}% | "
+                    f"Kelly: {kelly_fraction * 100:.1f}% | "
+                    f"Applied: {applied_fraction * 100:.1f}% | "
                     f"Confidence: {confidence_mult:.2f}x | "
                     f"Exposure: ${current_exposure:.2f}/${max_exposure:.2f} — at cap, no new trades"
                 ),
@@ -276,9 +277,9 @@ class PositionSizer:
         )
 
         reasoning = (
-            f"Capital: ${capital:,.0f} | Edge: {edge*100:.1f}% | "
-            f"Kelly: {kelly_fraction*100:.1f}% | Hard cap: {hard_cap*100:.1f}% | "
-            f"Applied: {applied_fraction*100:.1f}% = ${applied_fraction*capital:.2f} | "
+            f"Capital: ${capital:,.0f} | Edge: {edge * 100:.1f}% | "
+            f"Kelly: {kelly_fraction * 100:.1f}% | Hard cap: {hard_cap * 100:.1f}% | "
+            f"Applied: {applied_fraction * 100:.1f}% = ${applied_fraction * capital:.2f} | "
             f"Confidence: {confidence_label} ({confidence_mult:.2f}x) | "
             f"Final: ${size_usd:.2f} | "
             f"Exposure: ${current_exposure:.2f}/${max_exposure:.2f} ({exposure_pct:.1f}%) | "

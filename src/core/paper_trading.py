@@ -796,7 +796,7 @@ class PaperTradingEngine:
         # Telegram outcome alert
         if signal_was_correct:
             await self._telegram.send(
-                f"WIN +${pnl_usd:.2f} | edge was correct | " f"total P&L: ${self._total_pnl:+.2f}",
+                f"WIN +${pnl_usd:.2f} | edge was correct | total P&L: ${self._total_pnl:+.2f}",
                 AlertLevel.INFO,
             )
         else:
@@ -858,7 +858,7 @@ class PaperTradingEngine:
         await self._telegram.send_daily_summary(
             [
                 f"Session: {self._session_id}",
-                f"Trades: {self._total_trades} | " f"W/L: {self._total_wins}/{losses}",
+                f"Trades: {self._total_trades} | W/L: {self._total_wins}/{losses}",
                 f"P&L: ${self._total_pnl:+.2f}",
                 f"Win rate: {win_rate_pct:.1f}%",
                 f"Open positions: {len(self._active_positions)}",

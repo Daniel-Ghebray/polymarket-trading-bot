@@ -22,7 +22,7 @@ import json
 import logging
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from src.alerts.telegram import AlertLevel, TelegramAlerter
@@ -59,7 +59,7 @@ VALUES
 # ---------------------------------------------------------------------------
 # State machine definitions
 # ---------------------------------------------------------------------------
-class OrderState(str, Enum):
+class OrderState(StrEnum):
     """All possible states for a Polymarket order."""
 
     CREATED = "CREATED"
