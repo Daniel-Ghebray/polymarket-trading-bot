@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import asdict, dataclass
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -256,17 +257,17 @@ class TradeLogger:
 
         row = await self._db.fetch_one(
             _INSERT_TRADE,
-            signal.detected_at,
+            datetime.fromisoformat(signal.detected_at),
             session_id,
             self._settings.trading_mode,
             order.order_id,
             # market
             market.id,
             market.type,
-            market.resolution_time,
+            datetime.fromisoformat(market.resolution_time) if market.resolution_time else None,
             market.time_to_resolution_minutes,
             # signal
-            signal.detected_at,
+            datetime.fromisoformat(signal.detected_at),
             signal.signal_age_ms,
             signal.binance_price,
             signal.polymarket_prob,
@@ -350,12 +351,12 @@ class TradeLogger:
 
         row = await self._db.fetch_one(
             _INSERT_SKIP,
-            signal.detected_at,
+            datetime.fromisoformat(signal.detected_at),
             session_id,
             self._settings.trading_mode,
             market.id,
             market.type,
-            signal.detected_at,
+            datetime.fromisoformat(signal.detected_at),
             signal.signal_age_ms,
             signal.binance_price,
             signal.polymarket_prob,
@@ -399,7 +400,7 @@ class TradeLogger:
         row = await self._db.fetch_one(
             _UPDATE_OUTCOME,
             order_id,
-            outcome.resolved_at,
+            datetime.fromisoformat(outcome.resolved_at),
             outcome.resolution,
             outcome.exit_price,
             outcome.pnl_usd,
