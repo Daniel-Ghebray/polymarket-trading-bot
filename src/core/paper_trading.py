@@ -503,12 +503,18 @@ class PaperTradingEngine:
                 f"Edge {signal.edge_size:.1%} < minimum {self._settings.min_edge_threshold:.1%}",
             )
 
-        # c. Duplicate order
-        dup_id = await self._om.check_duplicate(spec.market_id, side)
-        if dup_id is not None:
+        # c. Duplicate position check — use in-memory active_positions, not Redis.
+        # OrderManager.check_duplicate relies on a dup key that is deleted when
+        # an order reaches TERMINAL_STATE (including FILLED). Paper orders reach
+        # FILLED in ~200ms, so the Redis key vanishes long before the 5-minute
+        # contract resolves, allowing unlimited re-entries on the same market.
+        # _active_positions is the authoritative open-position ledger for paper
+        # trading: entries are added at fill and removed only at contract resolution.
+        if any(p.market_id == spec.market_id for p in self._active_positions.values()):
+            existing = next(p for p in self._active_positions.values() if p.market_id == spec.market_id)
             return await _skip(
                 "duplicate_order",
-                f"Active order {dup_id} already open for {spec.market_id}/{side}",
+                f"Position {existing.order_id} already open on {spec.market_id}",
             )
 
         # d. Position sizing

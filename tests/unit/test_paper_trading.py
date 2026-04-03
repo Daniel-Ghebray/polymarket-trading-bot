@@ -247,12 +247,13 @@ def _make_open_position(
     size_usd: float = 55.0,
     strike_price: float = _STRIKE,
     resolution_offset_s: int = -1,  # negative = already expired
+    market_id: str = "market_001",
 ) -> PaperPosition:
     res_time = datetime.now(UTC) + timedelta(seconds=resolution_offset_s)
     return PaperPosition(
         order_id=order_id,
-        market_id="market_001",
-        slug="market_001",
+        market_id=market_id,
+        slug=market_id,
         side=side,
         shares=shares,
         entry_price=entry_price,
@@ -309,17 +310,22 @@ class TestSafetyGate:
         assert allowed is True
 
     async def test_duplicate_order_returns_false(
-        self, engine: PaperTradingEngine, mock_om: AsyncMock
+        self, engine: PaperTradingEngine
     ) -> None:
-        mock_om.check_duplicate.return_value = "existing_order_id"
+        # Simulate an already-open position on the same market
+        engine._active_positions["existing_order"] = _make_open_position(
+            order_id="existing_order", market_id="market_001"
+        )
         allowed, reason = await _run_gate(engine)
         assert allowed is False
         assert reason == "duplicate_order"
 
     async def test_duplicate_order_logs_skip(
-        self, engine: PaperTradingEngine, mock_om: AsyncMock, mock_tl: AsyncMock
+        self, engine: PaperTradingEngine, mock_tl: AsyncMock
     ) -> None:
-        mock_om.check_duplicate.return_value = "existing_order_id"
+        engine._active_positions["existing_order"] = _make_open_position(
+            order_id="existing_order", market_id="market_001"
+        )
         await _run_gate(engine)
         call_kwargs = mock_tl.log_skip.call_args.kwargs
         assert call_kwargs["skip_reason"] == "duplicate_order"
@@ -359,9 +365,12 @@ class TestSafetyGate:
     async def test_concurrent_position_cap_returns_false(
         self, engine: PaperTradingEngine
     ) -> None:
-        # Fill active positions to the max
+        # Fill active positions to the max using distinct market IDs so the
+        # per-market duplicate check does not fire before the concurrent cap.
         for i in range(TEST_SETTINGS.pt_max_concurrent_positions):
-            engine._active_positions[f"order_{i}"] = _make_open_position(order_id=f"order_{i}")
+            engine._active_positions[f"order_{i}"] = _make_open_position(
+                order_id=f"order_{i}", market_id=f"other_market_{i}"
+            )
         allowed, reason = await _run_gate(engine)
         assert allowed is False
         assert reason == "exposure_limit"
