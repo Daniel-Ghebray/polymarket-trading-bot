@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from unittest.mock import AsyncMock
@@ -315,14 +315,14 @@ class RateLimiter:
         count = int(raw) if raw is not None else 0
         return max(0, config.max_requests - count)
 
-    async def get_stats(self) -> dict:
+    async def get_stats(self) -> dict[str, Any]:
         """Return rate limit stats for dashboard and logging.
 
         Returns:
             Dict with 'endpoints' (per-endpoint counts/headroom) and
             'hourly_hits' (hit counter per exchange).
         """
-        stats: dict = {"endpoints": {}, "hourly_hits": {}}
+        stats: dict[str, Any] = {"endpoints": {}, "hourly_hits": {}}
 
         for config_key, config in self._configs.items():
             redis_key = f"rate:{config.exchange}:{config.endpoint_type}"

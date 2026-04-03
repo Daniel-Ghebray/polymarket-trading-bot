@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from unittest.mock import AsyncMock
@@ -337,7 +337,7 @@ class PositionSizer:
 
         logger.debug("record_close: market=%s size=%.2f pnl=%.2f", market_id, size_usd, pnl_usd)
 
-    async def get_exposure(self) -> dict:
+    async def get_exposure(self) -> dict[str, Any]:
         """Return current exposure breakdown for dashboard/logging.
 
         Returns:

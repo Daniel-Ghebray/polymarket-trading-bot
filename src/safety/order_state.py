@@ -23,7 +23,7 @@ import logging
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from enum import Enum
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from src.alerts.telegram import AlertLevel, TelegramAlerter
 from src.storage.supabase_client import SupabaseClient, SupabaseUnavailableError
@@ -310,7 +310,7 @@ class OrderManager:
         order_id: str,
         new_state: OrderState,
         reason: str = "",
-        context: dict | None = None,
+        context: dict[str, Any] | None = None,
     ) -> Order:
         """Transition an order to a new state.
 
@@ -501,7 +501,7 @@ class OrderManager:
         key = _KEY_SIGNAL_SEEN.format(signal_hash=signal_hash)
         await self._redis.set(key, "1", ttl_seconds=self._settings.os_signal_dedup_ttl_seconds)
 
-    async def reconcile_on_startup(self, session_id: str) -> dict:
+    async def reconcile_on_startup(self, session_id: str) -> dict[str, Any]:
         """Reconcile Redis order state on bot startup.
 
         In paper mode, marks any SUBMITTED or PENDING orders older than
@@ -573,7 +573,7 @@ class OrderManager:
         if existing == order_id:
             await self._redis.delete(dup_key)
 
-    async def get_order_history(self, order_id: str) -> list[dict]:
+    async def get_order_history(self, order_id: str) -> list[dict[str, Any]]:
         """Return the full state transition history for an order.
 
         Args:
@@ -613,7 +613,7 @@ class OrderManager:
         from_state: OrderState | None,
         to_state: OrderState,
         reason: str,
-        context: dict,
+        context: dict[str, Any],
     ) -> None:
         """Write a transition row to Supabase. Never raises — errors are logged.
 

@@ -10,6 +10,7 @@ over TLS. Falls back gracefully — callers must handle RedisUnavailableError.
 
 from __future__ import annotations
 
+import builtins
 import logging
 from typing import TYPE_CHECKING, Any, cast
 
@@ -320,7 +321,7 @@ class RedisClient:
         """
         try:
             client = self._require_client()
-            await client.ltrim(key, start, end)
+            await client.ltrim(key, start, end)  # type: ignore[misc]
         except RedisError as exc:
             logger.error("Redis LTRIM failed", extra={"key": key, "error": str(exc)})
             raise RedisUnavailableError(f"Redis LTRIM failed for key '{key}': {exc}") from exc
@@ -405,7 +406,7 @@ class RedisClient:
         """
         try:
             client = self._require_client()
-            result = await client.llen(key)
+            result = await client.llen(key)  # type: ignore[misc]
             return cast("int", result)
         except RedisError as exc:
             logger.error("Redis LLEN failed", extra={"key": key, "error": str(exc)})
@@ -455,7 +456,7 @@ class RedisClient:
             logger.error("Redis SREM failed", extra={"key": key, "error": str(exc)})
             raise RedisUnavailableError(f"Redis SREM failed for key '{key}': {exc}") from exc
 
-    async def smembers(self, key: str) -> set[str]:
+    async def smembers(self, key: str) -> builtins.set[str]:
         """Return all members of a set.
 
         Args:

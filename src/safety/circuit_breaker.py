@@ -19,7 +19,7 @@ import json
 import logging
 import time
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from src.alerts.telegram import AlertLevel, TelegramAlerter
 from src.storage.supabase_client import SupabaseClient, SupabaseUnavailableError
@@ -259,7 +259,7 @@ class CircuitBreaker:
         )
         return True
 
-    async def get_status(self) -> dict:
+    async def get_status(self) -> dict[str, Any]:
         """Return a full snapshot of all four breakers.
 
         Returns:
@@ -408,7 +408,7 @@ class CircuitBreaker:
                     {"win_rate": win_rate, "outcomes_count": len(outcomes)},
                 )
 
-    async def _trip(self, breaker: str, reason: str, context: dict) -> None:
+    async def _trip(self, breaker: str, reason: str, context: dict[str, Any]) -> None:
         """Trip a breaker: set global HALTED, alert Telegram, log to Supabase.
 
         Idempotent — if this exact breaker is already the active tripper,
@@ -510,7 +510,7 @@ class CircuitBreaker:
         breaker_type: str,
         event_type: str,
         reason: str,
-        context: dict,
+        context: dict[str, Any],
         reset_by: str | None = None,
     ) -> None:
         """Insert a row into circuit_breaker_events. Never raises.
