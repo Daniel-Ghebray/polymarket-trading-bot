@@ -11,6 +11,7 @@ Redis keys managed here:
   pos:exposure:{market_id}     — exposure per market
   pos:daily_pnl                — running P&L for today (TTL 86400s)
   pos:trade_count_today        — number of trades placed today (TTL 86400s)
+  pos:daily_loss_alerted       — sentinel: daily loss alert already sent (TTL 86400s)
 """
 
 from __future__ import annotations
@@ -193,9 +194,12 @@ class PositionSizer:
         loss_limit = -(capital * s.ps_daily_loss_limit_pct)
         if daily_pnl <= loss_limit:
             pct_down = abs(daily_pnl) / capital * 100
-            await self._telegram.send(
-                f"DAILY LOSS LIMIT: Down {pct_down:.1f}% today. No new trades."
-            )
+            already_alerted = await self._redis.get("pos:daily_loss_alerted")
+            if not already_alerted:
+                await self._telegram.send(
+                    f"DAILY LOSS LIMIT: Down {pct_down:.1f}% today. No new trades."
+                )
+                await self._redis.set("pos:daily_loss_alerted", "1", ttl_seconds=_TTL_ONE_DAY)
             logger.warning(
                 "Daily loss limit hit: pnl=%.2f limit=%.2f", daily_pnl, loss_limit
             )
