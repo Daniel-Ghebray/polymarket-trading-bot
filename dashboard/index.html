@@ -456,6 +456,17 @@ const fmtPct  = v => v != null ? `${(v * 100).toFixed(1)}%` : '—';
 const fmtTime = iso => iso
   ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   : '—';
+const fmtDateTime = iso => {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  const mon = d.toLocaleString([], { month: 'short' });
+  return `${mon} ${d.getDate()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+};
+const fmtDateHeader = iso => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+};
 
 function setCard(id, text, cls) {
   const el = document.getElementById(id);
@@ -637,28 +648,37 @@ function renderTrades(outcomes) {
     tbody.innerHTML = '<tr><td colspan="7" class="empty">No trades yet</td></tr>';
     return;
   }
-  tbody.innerHTML = [...outcomes]
+  const sorted = [...outcomes]
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-    .slice(0, 50)
-    .map(r => {
-      const won = r.signal_was_correct;
-      const pnl = r.pnl_usd;
-      const result = won == null
-        ? '<span class="badge" style="background:rgba(88,166,255,.15);color:var(--blue)">OPEN</span>'
-        : won ? '<span class="badge badge-win">WIN</span>'
-              : '<span class="badge badge-loss">LOSS</span>';
-      return `<tr>
-        <td class="mono">${fmtTime(r.created_at)}</td>
-        <td>${r.side === 'YES'
-          ? '<span class="badge badge-yes">YES</span>'
-          : '<span class="badge badge-no">NO</span>'}</td>
-        <td>${r.edge_at_detection != null ? fmtPct(r.edge_at_detection) : '—'}</td>
-        <td>$${r.position_size_usd != null ? (+r.position_size_usd).toFixed(0) : '—'}</td>
-        <td class="mono">${r.entry_price != null ? (+r.entry_price).toFixed(3) : '—'}</td>
-        <td>${result}</td>
-        <td class="${pnl == null ? '' : pnl >= 0 ? 'green' : 'red'}">${fmt$(pnl)}</td>
-      </tr>`;
-    }).join('');
+    .slice(0, 50);
+
+  let lastDay = null;
+  const rows = [];
+  sorted.forEach(r => {
+    const day = r.created_at ? new Date(r.created_at).toDateString() : '';
+    if (day !== lastDay) {
+      lastDay = day;
+      rows.push(`<tr><td colspan="7" style="padding:6px 14px;font-size:11px;font-weight:600;color:var(--muted);background:#1c2128;text-transform:uppercase;letter-spacing:.6px;">${fmtDateHeader(r.created_at)}</td></tr>`);
+    }
+    const won = r.signal_was_correct;
+    const pnl = r.pnl_usd;
+    const result = won == null
+      ? '<span class="badge" style="background:rgba(88,166,255,.15);color:var(--blue)">OPEN</span>'
+      : won ? '<span class="badge badge-win">WIN</span>'
+            : '<span class="badge badge-loss">LOSS</span>';
+    rows.push(`<tr>
+      <td class="mono">${fmtDateTime(r.created_at)}</td>
+      <td>${r.side === 'YES'
+        ? '<span class="badge badge-yes">YES</span>'
+        : '<span class="badge badge-no">NO</span>'}</td>
+      <td>${r.edge_at_detection != null ? fmtPct(r.edge_at_detection) : '—'}</td>
+      <td>$${r.position_size_usd != null ? (+r.position_size_usd).toFixed(0) : '—'}</td>
+      <td class="mono">${r.entry_price != null ? (+r.entry_price).toFixed(3) : '—'}</td>
+      <td>${result}</td>
+      <td class="${pnl == null ? '' : pnl >= 0 ? 'green' : 'red'}">${fmt$(pnl)}</td>
+    </tr>`);
+  });
+  tbody.innerHTML = rows.join('');
 }
 
 // ── Skip reasons ─────────────────────────────────────────────
