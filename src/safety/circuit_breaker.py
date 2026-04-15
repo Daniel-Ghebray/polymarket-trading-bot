@@ -62,6 +62,8 @@ _MANUAL_RESET_BREAKERS = frozenset({"loss", "accuracy"})
 _AUTO_RESET_BREAKERS = frozenset({"velocity", "latency"})
 _ALL_BREAKERS = _MANUAL_RESET_BREAKERS | _AUTO_RESET_BREAKERS
 
+_CHECK_CAN_TRADE_CACHE_TTL = 5.0  # seconds to cache check_can_trade() result
+
 _INSERT_CB_EVENT = """
 INSERT INTO circuit_breaker_events
     (session_id, breaker_type, event_type, reason, context, reset_by)
@@ -97,6 +99,9 @@ class CircuitBreaker:
         self._supabase = supabase
         self._settings = settings
         self._session_id = session_id
+        # In-memory cache for check_can_trade() — invalidated on every trip/reset
+        self._can_trade_cache: tuple[bool, str | None] | None = None
+        self._can_trade_cache_expires: float = 0.0
 
     # -----------------------------------------------------------------------
     # Public API
@@ -117,9 +122,16 @@ class CircuitBreaker:
         Raises:
             RedisUnavailableError: If Redis cannot be reached.
         """
+        now = time.time()
+        if self._can_trade_cache is not None and now < self._can_trade_cache_expires:
+            return self._can_trade_cache
+
         status = await self._redis.get(_KEY_STATUS)
         if status != _STATUS_HALTED:
-            return True, None
+            result: tuple[bool, str | None] = (True, None)
+            self._can_trade_cache = result
+            self._can_trade_cache_expires = now + _CHECK_CAN_TRADE_CACHE_TTL
+            return result
 
         # Attempt to auto-reset timed-out breakers before deciding
         await self._check_auto_resets()
@@ -127,12 +139,18 @@ class CircuitBreaker:
         # Re-read status after potential auto-resets
         status = await self._redis.get(_KEY_STATUS)
         if status != _STATUS_HALTED:
-            return True, None
+            result = (True, None)
+            self._can_trade_cache = result
+            self._can_trade_cache_expires = now + _CHECK_CAN_TRADE_CACHE_TTL
+            return result
 
         tripped_by = await self._redis.get(_KEY_TRIPPED_BY) or "unknown"
         tripped_at = await self._redis.get(_KEY_TRIPPED_AT) or ""
         reason = f"Circuit breaker HALTED by '{tripped_by}' at {tripped_at}"
-        return False, reason
+        result = (False, reason)
+        self._can_trade_cache = result
+        self._can_trade_cache_expires = now + _CHECK_CAN_TRADE_CACHE_TTL
+        return result
 
     async def record_trade(self) -> None:
         """Record a trade placement and update velocity counters.
@@ -242,6 +260,7 @@ class CircuitBreaker:
             return False
 
         await self._redis.delete(manual_key)
+        self._can_trade_cache = None  # Force fresh check on next call
         logger.info("Circuit breaker reset", extra={"breaker": breaker, "reset_by": reset_by})
 
         await self._restore_trading_if_all_clear()
@@ -424,6 +443,7 @@ class CircuitBreaker:
         if current_status == _STATUS_HALTED and current_tripped_by == breaker:
             return  # Already tripped by this breaker — prevent alert spam
 
+        self._can_trade_cache = None  # Force fresh check on next call
         now_iso = datetime.now(UTC).isoformat()
         await self._redis.set(_KEY_STATUS, _STATUS_HALTED)
         await self._redis.set(_KEY_TRIPPED_BY, breaker)

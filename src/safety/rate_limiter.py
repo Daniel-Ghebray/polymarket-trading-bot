@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -104,6 +105,9 @@ class RateLimiter:
         self._configs: dict[str, RateLimitConfig] = {}
         # Per-key consecutive 429 counter; resets to 0 on success
         self._429_attempts: dict[str, int] = {}
+        # Shadow counters: track approximate count locally to skip Redis GET below 80% of limit
+        self._shadow_counts: dict[str, int] = {}
+        self._shadow_window_start: dict[str, float] = {}
         self._register_defaults()
 
     def _register_defaults(self) -> None:
@@ -177,9 +181,27 @@ class RateLimiter:
             return AcquireResult(allowed=True, headroom=0)
 
         redis_key = f"rate:{exchange}:{endpoint_type}"
+        now = time.time()
 
+        # Reset shadow counter when the local window has expired
+        if now - self._shadow_window_start.get(redis_key, 0.0) >= config.window_seconds:
+            self._shadow_counts[redis_key] = 0
+            self._shadow_window_start[redis_key] = now
+
+        shadow = self._shadow_counts.get(redis_key, 0)
+        threshold = int(config.max_requests * 0.8)
+
+        if shadow < threshold:
+            # Well under limit — skip GET, just increment and trust the return value
+            new_count = await self._redis.incr_with_ttl(redis_key, config.window_seconds)
+            self._shadow_counts[redis_key] = new_count
+            headroom = max(0, config.max_requests - new_count)
+            return AcquireResult(allowed=True, waited_ms=0.0, headroom=headroom)
+
+        # At or above 80% of limit — GET for accurate count before deciding
         raw = await self._redis.get(redis_key)
         count = int(raw) if raw is not None else 0
+        self._shadow_counts[redis_key] = count  # Sync shadow with Redis reality
 
         if count >= config.max_requests:
             ttl = await self._redis.ttl(redis_key)
@@ -201,6 +223,9 @@ class RateLimiter:
                 # Key has expired (or will shortly); delete defensively then incr
                 await self._redis.delete(redis_key)
                 new_count = await self._redis.incr_with_ttl(redis_key, config.window_seconds)
+                # Reset shadow to reflect the new window
+                self._shadow_counts[redis_key] = new_count
+                self._shadow_window_start[redis_key] = time.time()
                 headroom = max(0, config.max_requests - new_count)
                 return AcquireResult(
                     allowed=True,
@@ -215,8 +240,9 @@ class RateLimiter:
                 headroom=0,
             )
 
-        # Under limit — increment counter and proceed
+        # Under limit (but within 80–100% zone) — increment counter and proceed
         new_count = await self._redis.incr_with_ttl(redis_key, config.window_seconds)
+        self._shadow_counts[redis_key] = new_count
         headroom = max(0, config.max_requests - new_count)
         return AcquireResult(allowed=True, waited_ms=0.0, headroom=headroom)
 

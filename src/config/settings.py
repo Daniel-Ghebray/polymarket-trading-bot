@@ -154,7 +154,7 @@ class Settings(BaseSettings):
     discovery_min_liquidity_usd: float = 100.0  # Skip markets with < $100 liquidity
 
     # === Reconnection Logic (Concern 4) ===
-    rc_heartbeat_check_interval_s: float = 1.0  # Check all feeds every 1s
+    rc_heartbeat_check_interval_s: float = 10.0  # Check all feeds every 10s
     rc_default_heartbeat_timeout_s: float = 5.0  # Default per-feed timeout
     rc_max_reconnect_attempts: int = 10  # Give up after this many attempts
     rc_max_backoff_s: float = 60.0  # Cap exponential backoff at 60s
