@@ -9,14 +9,14 @@ Implementation status and details for every safety mechanism. Updated as each co
 ### Phase A — Paper Trading Prerequisites
 All six must be complete and tested before paper trading begins.
 
-| # | Concern | Status | Spec Written | Code Complete | Tests Pass | Simulation Tested |
+| # | Concern | Status | Spec Written | Code Complete | Tests Pass | Completed |
 |---|---------|--------|:---:|:---:|:---:|:---:|
-| 6 | Circuit Breaker | ⬜ Not started | ⬜ | ⬜ | ⬜ | ⬜ |
-| 5 | Position Sizing | ⬜ Not started | ⬜ | ⬜ | ⬜ | ⬜ |
-| 4 | Reconnection Logic | ⬜ Not started | ⬜ | ⬜ | ⬜ | ⬜ |
-| 8 | Order State Management | ⬜ Not started | ⬜ | ⬜ | ⬜ | ⬜ |
-| 12 | Rich Logging | ⬜ Not started | ⬜ | ⬜ | ⬜ | ⬜ |
-| 2 | Rate Limiting | ⬜ Not started | ⬜ | ⬜ | ⬜ | ⬜ |
+| 6 | Circuit Breaker | ✅ Complete | ✅ | ✅ | ✅ | 2026-04-02 |
+| 5 | Position Sizing | ✅ Complete | ✅ | ✅ | ✅ | 2026-04-02 |
+| 4 | Reconnection Logic | ✅ Complete | ✅ | ✅ | ✅ | 2026-04-02 |
+| 8 | Order State Management | ✅ Complete | ✅ | ✅ | ✅ | 2026-04-02 |
+| 12 | Rich Logging | ✅ Complete | ✅ | ✅ | ✅ | 2026-04-02 |
+| 2 | Rate Limiting | ✅ Complete | ✅ | ✅ | ✅ | 2026-04-02 |
 
 ### Phase B — Live Trading Prerequisites
 All four must be complete before real money is at risk.
@@ -204,4 +204,4 @@ When a concern's status changes:
 
 ---
 
-*Last updated: 2026-03-26*
+*Last updated: 2026-04-15*

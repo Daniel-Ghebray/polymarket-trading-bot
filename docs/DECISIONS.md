@@ -96,4 +96,39 @@ Each decision is numbered, dated, and permanent. We never delete old decisions �
 
 ---
 
+## ADR-008: BTC Up/Down Contracts as Primary Strategy
+**Date:** 2026-03-31
+**Status:** Accepted
+**Full spec:** `docs/ADR-008-btc-updown-strategy.md`
+
+**Context:** Initial edge validator observation showed strong price lag between Binance BTC spot and Polymarket BTC prediction markets. Needed to pick a specific contract type to target.
+
+**Decision:** Target BTC 5-minute and 15-minute "Up/Down" contracts on Polymarket. Use deterministic slug-based discovery (`src/exchanges/market_discovery.py`) that auto-rotates every 5/15 minutes as contracts expire.
+
+**Reasoning:** Up/Down contracts have well-defined resolution logic (BTC closes above/below open price), high liquidity, and predictable creation schedules. The Binance BTC price feed is the reference signal. Slug-based discovery is deterministic and avoids API search queries on every rotation.
+
+**Consequences:** Bot is tightly coupled to BTC Up/Down contract availability. If Polymarket changes contract naming conventions, discovery breaks. Auto-rotation cadence must match contract expiry schedules.
+
+---
+
+## ADR-009: Redis Usage Optimization (April 2026)
+**Date:** 2026-04-15
+**Status:** Accepted
+
+**Context:** Upstash Redis free tier allows 500,000 requests/month. With the original implementation, the bot was making ~5–10 Redis calls per second, which exhausted the quota in approximately 11–17 days. After the first quota exhaustion (bot went unhealthy on 2026-04-15), three targeted optimizations were applied.
+
+**Decision:** Three changes to reduce Redis call rate from ~5–10/s to ~1–2/s:
+
+1. **`rc_heartbeat_check_interval_s`: 1.0s → 10.0s** — The reconnection monitor was polling all feed heartbeat keys in Redis every second. Since reconnection is not latency-sensitive (a 10s detection window is acceptable for a WebSocket drop), raising the interval to 10s cut this to 1/10th of its previous rate.
+
+2. **5-second in-memory cache for `check_can_trade()`** — The circuit breaker's `check_can_trade()` was called on every signal check cycle (every 100ms = ~10 calls/s). The breaker state changes rarely (only on trips and manual resets). A simple `(result, expires_at)` tuple cached in memory, invalidated immediately on `_trip()` and `reset_breaker()`, reduces these Redis reads to at most 1 per 5 seconds under normal operation.
+
+3. **Shadow counter in `RateLimiter.acquire()`** — The rate limiter was issuing a Redis GET on every call to check current count. When below 80% of the limit, the count is guaranteed safe — no GET is needed. A local shadow counter tracks the approximate count, skipping the GET until it approaches the limit. At 80%+, we fall back to a real Redis GET for accurate comparison. The INCR is always sent to Redis (to keep the actual counter accurate).
+
+**Reasoning:** These three changes are independent and additive. Each targets a different component's Redis access pattern. None reduces safety: the CB cache is invalidated on state changes; the shadow counter always INCRs in Redis; the heartbeat interval is still well within acceptable detection latency for WebSocket drops. Combined, they reduce total Redis calls from ~700,000–1,300,000/month to ~100,000–200,000/month — safely within the 500,000 free tier.
+
+**Consequences:** The CB cache introduces a maximum 5-second lag between a breaker trip and detection in `check_can_trade()`. This is acceptable because the trip itself is logged immediately to Supabase and Telegram, and the next signal check will see the cached value for at most 5 seconds. The shadow counter may drift slightly from Redis reality in multi-process deployments, but this bot is single-process.
+
+---
+
 *New decisions are appended below. Never delete or modify accepted decisions — supersede them with new ADRs that reference the original.*

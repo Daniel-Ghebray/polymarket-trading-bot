@@ -9,7 +9,7 @@ A **Polymarket latency arbitrage bot** that detects and trades price lag between
 
 **One-sentence summary:** Detect crypto price moves on Binance → calculate true probability → compare to Polymarket price → trade the difference before the market catches up.
 
-**Current phase:** Repository scaffold and foundation build. Infrastructure is complete. No trading code exists yet.
+**Current phase:** Paper trading — live on production server (`root@87.99.133.68`) since 2026-04-04. All 6 paper trading safety concerns are complete and wired into the trading loop.
 
 ---
 
@@ -52,7 +52,7 @@ Monitors news and market conditions. Identifies new market opportunities. Feeds 
 | Alerts | Telegram Bot API | Real-time phone notifications for critical events |
 | CI/CD | GitHub Actions | Automated checks on every PR |
 | Containerization | Docker + Docker Compose | Local dev parity |
-| Dashboard (later) | Next.js + React | Built after bot is live and profitable |
+| Dashboard | Plain HTML + JS (no framework) | Live read-only dashboard reading directly from Supabase |
 
 ### Why these choices
 - **us-east-1 for everything** — Binance, Coinbase, and Polygon RPC infra live there. Lowest latency to exchanges.
@@ -72,11 +72,12 @@ Monitors news and market conditions. Identifies new market opportunities. Feeds 
 - GitHub Secrets: all 8 configured (see Security section)
 - Telegram bot token: configured
 
-### Not yet built
-- Repository file structure (scaffolding next)
-- CI/CD pipeline
-- Docker configuration
-- Any application code
+### Also running ✅
+- CI/CD pipeline (GitHub Actions)
+- Docker container `paper-trader` on `root@87.99.133.68`
+- Paper trading engine (`src/core/paper_trading.py`)
+- Live dashboard (`dashboard/index.html`) reading from Supabase
+- All 6 paper trading safety concerns wired and active
 
 ---
 
@@ -84,13 +85,13 @@ Monitors news and market conditions. Identifies new market opportunities. Feeds 
 
 Every single one must be addressed before live trading. Implementation status tracked here.
 
-### Paper Trading Prerequisites (ALL required before paper trading)
-- [ ] **6. Circuit Breaker** — Velocity, loss, accuracy, latency breakers. State in Redis. Any breaker can halt trading. Manual reset for loss/accuracy breakers.
-- [ ] **5. Position Sizing** — Hard max 2% per trade. Half-Kelly. Max 20% total exposure. Daily loss limit -3%. Exposure tracked in Redis.
-- [ ] **4. Reconnection Logic** — Heartbeat monitor (5s timeout). Exponential backoff (1s→16s). Separate handlers per feed. State re-sync on reconnect.
-- [ ] **8. Order State Management** — Full state machine: CREATED→SUBMITTED→PENDING→CONFIRMED→FILLED/FAILED. Redis primary store. Duplicate prevention. Startup reconciliation.
-- [ ] **12. Rich Logging** — Full trade schema (see Logging section). Every signal, skip, trade, error logged with complete context. Weekly analysis queries.
-- [ ] **2. Rate Limiting** — Redis atomic counters with TTL. Per-exchange limits (Binance: 1200/min prices, 10/s orders; Polymarket: 10/s orders). Exponential backoff on 429s.
+### Paper Trading Prerequisites (ALL COMPLETE ✅)
+- [x] **6. Circuit Breaker** — Velocity, loss, accuracy, latency breakers. State in Redis. Any breaker can halt trading. Manual reset for loss/accuracy breakers.
+- [x] **5. Position Sizing** — Hard max 2% per trade. Half-Kelly. Max 20% total exposure. Daily loss limit -3%. Exposure tracked in Redis.
+- [x] **4. Reconnection Logic** — Heartbeat monitor, exponential backoff (1s→16s). Separate handlers per feed. State re-sync on reconnect.
+- [x] **8. Order State Management** — Full state machine: CREATED→SUBMITTED→PENDING→CONFIRMED→FILLED/FAILED. Redis primary store. Duplicate prevention. Startup reconciliation.
+- [x] **12. Rich Logging** — Full trade schema (see Logging section). Every signal, skip, trade, error logged with complete context. Weekly analysis queries.
+- [x] **2. Rate Limiting** — Redis atomic counters with TTL. Per-exchange limits (Binance: 1200/min prices, 10/s orders; Polymarket: 10/s orders). Exponential backoff on 429s.
 
 ### Live Trading Prerequisites (ALL required before real money)
 - [ ] **3. Slippage Checks** — Order book depth check before every order. Max slippage tolerance (default 0.5%). Rolling average tracking. Market blacklisting.
@@ -204,21 +205,35 @@ except Exception:  # NEVER — too broad, silent failure
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   └── ISSUE_TEMPLATE/
 │       └── bug_report.md
+├── dashboard/
+│   └── index.html                     ← Live read-only dashboard (plain HTML + JS, no framework)
 ├── docs/
 │   ├── ARCHITECTURE.md                ← System design, data flow, component diagram
 │   ├── DECISIONS.md                   ← Architecture decision records (ADRs)
 │   ├── BOT_SAFETY.md                  ← 12 concerns implementation details
 │   ├── PROGRESS.md                    ← What is done, what is next
+│   ├── PHASE_0_DESIGN.md              ← 10 intake questions answered
+│   ├── PAPER_TRADING_ANALYSIS.md      ← First analysis report from live paper trading data
+│   ├── ADR-008-btc-updown-strategy.md ← Strategy: target BTC Up/Down contracts
 │   └── specs/                         ← Per-component design specs (written BEFORE code)
-│       └── README.md                  ← Spec template and index
+│       ├── circuit-breaker.md
+│       ├── edge-validator.md
+│       ├── order-state.md
+│       ├── paper-trading.md
+│       ├── position-sizer.md
+│       ├── rate-limiter.md
+│       ├── reconnection.md
+│       └── rich-logging.md
 ├── src/
 │   ├── __init__.py
-│   ├── main.py                        ← Bot entry point
+│   ├── main.py                        ← Bot entry point (stub — paper trading via scripts/run_paper.py)
 │   ├── config/
 │   │   ├── __init__.py
 │   │   └── settings.py                ← Pydantic settings from env vars
 │   ├── core/
 │   │   ├── __init__.py
+│   │   ├── edge_validator.py          ← Observes Binance vs Polymarket price lag in real time
+│   │   ├── paper_trading.py           ← Paper trading engine — wires all 6 safety systems
 │   │   ├── signal_engine.py           ← Price → probability → edge calculation
 │   │   ├── order_manager.py           ← Order creation, submission, state machine
 │   │   ├── position_manager.py        ← Position sizing, exposure tracking
@@ -226,18 +241,20 @@ except Exception:  # NEVER — too broad, silent failure
 │   ├── exchanges/
 │   │   ├── __init__.py
 │   │   ├── binance.py                 ← Binance WebSocket price feed
+│   │   ├── market_discovery.py        ← Deterministic slug-based BTC Up/Down market discovery
 │   │   ├── coinbase.py                ← Coinbase price feed (backup)
 │   │   └── polymarket.py              ← Polymarket CLOB client wrapper
 │   ├── safety/
 │   │   ├── __init__.py
-│   │   ├── circuit_breaker.py         ← All 4 breaker types
+│   │   ├── circuit_breaker.py         ← All 4 breaker types (velocity/loss/accuracy/latency)
 │   │   ├── rate_limiter.py            ← Per-exchange Redis rate limiting
-│   │   ├── slippage_checker.py        ← Order book depth + slippage calc
-│   │   ├── signal_decay.py            ← Edge recalculation at submission
-│   │   ├── resolution_risk.py         ← Time-to-resolution rules
-│   │   ├── gas_tracker.py             ← Gas fee tracking + budget enforcement
-│   │   ├── reconnection.py            ← WebSocket reconnection with backoff
-│   │   └── duplicate_prevention.py    ← Redis signal cache dedup
+│   │   ├── order_state.py             ← Full state machine CREATED→FILLED/FAILED
+│   │   ├── position_sizer.py          ← Half-Kelly, 2% cap, 20% max exposure
+│   │   ├── reconnection.py            ← Heartbeat monitor, exponential backoff, per-feed isolation
+│   │   ├── slippage_checker.py        ← Order book depth + slippage calc (stub)
+│   │   ├── signal_decay.py            ← Edge recalculation at submission (stub)
+│   │   ├── resolution_risk.py         ← Time-to-resolution rules (stub)
+│   │   └── gas_tracker.py             ← Gas fee tracking + budget enforcement (stub)
 │   ├── blockchain/
 │   │   ├── __init__.py
 │   │   ├── transaction.py             ← TX submission, confirmation, nonce
@@ -247,7 +264,7 @@ except Exception:  # NEVER — too broad, silent failure
 │   │   ├── __init__.py
 │   │   ├── redis_client.py            ← Upstash Redis async wrapper
 │   │   ├── supabase_client.py         ← Supabase async wrapper
-│   │   └── trade_logger.py            ← Structured trade logging to Supabase
+│   │   └── trade_logger.py            ← Structured trade logging to Supabase (40+ field schema)
 │   ├── alerts/
 │   │   ├── __init__.py
 │   │   └── telegram.py                ← Telegram notification system
@@ -257,15 +274,15 @@ except Exception:  # NEVER — too broad, silent failure
 │       └── metrics.py                 ← Prometheus metrics collectors
 ├── tests/
 │   ├── __init__.py
-│   ├── conftest.py                    ← Shared fixtures (mock Redis, mock exchanges)
+│   ├── conftest.py                    ← Shared fixtures (fakeredis, mock exchanges)
 │   ├── unit/
 │   │   ├── __init__.py
-│   │   ├── test_signal_engine.py
 │   │   ├── test_circuit_breaker.py
 │   │   ├── test_rate_limiter.py
-│   │   ├── test_position_manager.py
-│   │   ├── test_order_manager.py
-│   │   └── test_slippage_checker.py
+│   │   ├── test_position_sizer.py
+│   │   ├── test_order_state.py
+│   │   ├── test_reconnection.py
+│   │   └── test_trade_logger.py
 │   ├── integration/
 │   │   ├── __init__.py
 │   │   ├── test_redis_connection.py
@@ -276,8 +293,12 @@ except Exception:  # NEVER — too broad, silent failure
 │       └── test_failure_scenarios.py  ← All 12 concern failure simulations
 ├── scripts/
 │   ├── setup_db.py                    ← Database migration / table creation
-│   ├── run_paper.py                   ← Start bot in paper trading mode
-│   └── health_check.py               ← Verify all connections healthy
+│   ├── run_paper.py                   ← Start bot in paper trading mode (main entrypoint)
+│   ├── run_edge_validator.py          ← Run edge validator in observe-only mode
+│   ├── run_analysis.py                ← Query Supabase for paper trading performance report
+│   ├── deep_analysis.py               ← Extended analysis with signal quality breakdown
+│   ├── reset_breaker.py               ← CLI tool to manually reset loss/accuracy circuit breakers
+│   └── health_check.py                ← Verify all connections healthy
 ├── .env.example                       ← Template with all required env vars
 ├── .gitignore
 ├── docker-compose.yml                 ← Local dev: Redis + PostgreSQL + bot
@@ -320,34 +341,62 @@ POLYMARKET_WALLET_PRIVATE_KEY  ← placeholder (wallet key when ready)
 All trading parameters are externalized. Never hardcoded. Defaults defined in `src/config/settings.py` via Pydantic `BaseSettings`.
 
 ```python
-# Key parameters and their defaults:
-# === Capital (mode-dependent) ===
-STARTING_CAPITAL = 5000            # Paper trading: $5,000 (for meaningful statistics)
-# STARTING_CAPITAL = 300           # Live trading: $300 (when ready)
-BOT_MODE = "paper"                 # "paper" or "live"
+# Key settings groups and their defaults (see src/config/settings.py for full list):
+
+# === Capital ===
+starting_capital = 5000.0          # Paper: $5,000 / Live: $300
+bot_mode = "paper"                  # "paper" or "live"
+min_position_usd = 2.00             # Skip trades below $2 (gas protection)
 
 # === Edge Detection ===
-MIN_EDGE_THRESHOLD = 0.05          # 5% minimum edge to trade
-MAX_SIGNAL_AGE_MS = 200            # Discard signals older than 200ms
-MAX_SLIPPAGE_PCT = 0.005           # 0.5% max acceptable slippage
+min_edge_threshold = 0.05           # 5% minimum edge to trade
+max_signal_age_ms = 200             # Discard signals older than 200ms
+max_slippage_pct = 0.005            # 0.5% max acceptable slippage
 
-# === Position Sizing ===
-MAX_POSITION_PCT = 0.02            # 2% of capital per trade ($100 paper / $6 live)
-MAX_TOTAL_EXPOSURE_PCT = 0.20      # 20% total capital in open positions
-DAILY_LOSS_LIMIT_PCT = 0.03        # -3% daily loss → stop trading
-MIN_POSITION_USD = 2.00            # Skip trades below $2 (gas cost protection)
+# === Position Sizer (PS_ prefix) ===
+ps_max_per_trade_pct = 0.02         # 2% of capital per trade
+ps_max_exposure_pct = 0.20          # 20% of capital max total exposure
+ps_daily_loss_limit_pct = 0.03      # 3% daily loss → stop trading
+ps_use_half_kelly = True
+ps_high_confidence_edge = 0.15      # 15%+ edge → full size
+ps_medium_confidence_edge = 0.10    # 10–15% edge → half size
+ps_low_confidence_edge = 0.05       # 5–10% edge → quarter size
 
-# === Circuit Breakers ===
-CIRCUIT_BREAKER_VELOCITY = 10      # Max trades per minute
-CIRCUIT_BREAKER_LOSS_HOURLY = 0.02 # -2% hourly loss trigger
-CIRCUIT_BREAKER_LOSS_DAILY = 0.05  # -5% daily loss trigger
-CIRCUIT_BREAKER_ACCURACY = 0.30    # Win rate below 30% in last 20 trades
-CIRCUIT_BREAKER_LATENCY_MS = 500   # Latency trigger (3 consecutive)
+# === Circuit Breaker (CB_ prefix) ===
+cb_velocity_per_minute = 10
+cb_velocity_per_hour = 50
+cb_loss_hourly_pct = 0.10           # Paper: loosened to 10% (live will be 2%)
+cb_loss_daily_pct = 0.15            # Paper: loosened to 15% (live will be 5%)
+cb_loss_total_pct = 0.25            # Paper: loosened to 25%
+cb_accuracy_threshold = 0.30        # Win rate < 30% in last 20 trades
+cb_latency_ms = 500.0               # Latency trigger (3 consecutive)
 
-# === Network ===
-HEARTBEAT_TIMEOUT_S = 5            # WebSocket heartbeat timeout
-RECONNECT_MAX_ATTEMPTS = 10        # Max reconnection attempts
-GAS_PROFIT_MAX_PCT = 0.10          # Gas must be < 10% of expected profit
+# === Rate Limiting (RL_ prefix) ===
+rl_binance_market_data_limit = 1200  # per minute
+rl_binance_orders_limit = 10         # per second
+rl_polymarket_orders_limit = 10      # per second
+rl_polymarket_market_data_limit = 20 # per second
+rl_max_wait_seconds = 2.0
+rl_max_429_retries = 5
+rl_hourly_hit_alert_threshold = 10
+
+# === Reconnection (RC_ prefix) ===
+rc_heartbeat_check_interval_s = 10.0  # Check all feeds every 10s (optimized from 1s)
+rc_default_heartbeat_timeout_s = 5.0  # Per-feed silence timeout
+rc_max_reconnect_attempts = 10
+rc_max_backoff_s = 60.0
+
+# === Paper Trading (PT_ prefix) ===
+pt_enabled = True
+pt_taker_fee = 0.072                  # Polymarket taker fee (7.2%)
+pt_signal_check_interval_s = 0.1
+pt_max_concurrent_positions = 10
+
+# === Order State (OS_ prefix) ===
+os_confirmation_timeout_s = 30.0
+os_max_retries = 2
+os_order_ttl_s = 86400               # 24h TTL for order data in Redis
+os_signal_dedup_ttl_seconds = 60
 ```
 
 ---
@@ -414,16 +463,19 @@ graph LR
 
 ## WHAT TO BUILD NEXT
 
-The build sequence from current state:
+### Phase 3 — Live Trading Prerequisites
+All four must be complete before real money is at risk. Build order (each: spec → implement → test):
 
-1. ✅ CLAUDE.md (this file)
-2. Scaffold full repo structure (all folders and placeholder files)
-3. Generate docs/ content (ARCHITECTURE.md, DECISIONS.md, BOT_SAFETY.md, PROGRESS.md)
-4. docker-compose.yml + .env.example + Dockerfile
-5. pyproject.toml + requirements.txt + requirements-dev.txt
-6. GitHub Actions CI pipeline (.github/workflows/ci.yml)
-7. Phase 0 formal design (10 intake questions documented)
-8. Phase 2 foundation build — starting with the 6 paper trading safety concerns
+1. **Slippage Checks** (`src/safety/slippage_checker.py` stub exists) — order book depth before every order, max 0.5% slippage, market blacklisting
+2. **Signal Decay Validation** (`src/safety/signal_decay.py` stub exists) — recalculate edge at submission, max signal age 200ms, decay logging
+3. **Resolution Risk** (`src/safety/resolution_risk.py` stub exists) — <5min never trade, 5-15min 25% size, force exit at 5min remaining
+4. **Gas Fee Optimization** (`src/safety/gas_tracker.py` stub exists) — per-TX tracking, include in edge calc, never trade if gas > 10% of profit
+
+### Phase 4 — Core Trading Bot (Live)
+- Wire live order submission via py-clob-client
+- Blockchain TX handling (Concern 10)
+- Clock synchronization (Concern 7)
+- Go/no-go decision based on paper trading performance
 
 ---
 
