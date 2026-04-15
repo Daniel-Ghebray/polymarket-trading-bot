@@ -31,10 +31,6 @@ _BACKOFF_MAX_S = 16.0
 # 30s accommodates low-volume pairs on Binance.US where trade gaps can exceed 10s.
 _HEARTBEAT_TIMEOUT_S = 30.0
 
-# Per-receive poll interval for asyncio.wait_for — kept short so the heartbeat
-# check runs frequently. Must be shorter than _HEARTBEAT_TIMEOUT_S.
-# NOT set as sock_read on the ClientSession (that closes the socket prematurely).
-_WS_RECEIVE_TIMEOUT_S = 5.0
 
 
 class BinancePriceUpdate:
@@ -185,10 +181,7 @@ class BinanceFeed:
 
         async with (
             aiohttp.ClientSession() as session,
-            session.ws_connect(
-                self._ws_url,
-                heartbeat=self._heartbeat_timeout_s,
-            ) as ws,
+            session.ws_connect(self._ws_url) as ws,
         ):
             logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
 

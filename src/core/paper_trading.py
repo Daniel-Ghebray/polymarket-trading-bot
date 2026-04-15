@@ -259,7 +259,7 @@ class PaperTradingEngine:
         self._rc.register_feed(
             FeedConfig(
                 name="binance_btc",
-                heartbeat_timeout_s=self._settings.heartbeat_timeout_s,
+                heartbeat_timeout_s=self._settings.rc_default_heartbeat_timeout_s,
                 reconnect_callback=_noop,
                 validate_callback=_validate_binance,
                 max_reconnect_attempts=self._settings.reconnect_max_attempts,
