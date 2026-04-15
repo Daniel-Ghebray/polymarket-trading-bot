@@ -514,6 +514,16 @@ function renderPnlChart(outcomes) {
 
   const last  = data[data.length - 1];
   const color = last >= 0 ? '#3fb950' : '#f85149';
+
+  // Fixed Y-axis: round min down and max up to nearest $500 so the axis
+  // doesn't rescale on every refresh as new trades arrive.
+  const STEP = 500;
+  const rawMin = Math.min(...data);
+  const rawMax = Math.max(...data);
+  let yMin = Math.floor(rawMin / STEP) * STEP;
+  let yMax = Math.ceil(rawMax / STEP) * STEP;
+  if (yMin === yMax) { yMin -= STEP; yMax += STEP; }  // ensure at least one band
+
   const ctx   = document.getElementById('pnl-chart').getContext('2d');
   if (pnlChart) pnlChart.destroy();
   pnlChart = new Chart(ctx, {
@@ -536,9 +546,12 @@ function renderPnlChart(outcomes) {
       },
       scales: {
         x: { ticks: { color: '#8b949e', maxTicksLimit: 10, font: { size: 11 } }, grid: { color: '#21262d' } },
-        y: { ticks: { color: '#8b949e', font: { size: 11 },
-               callback: v => (v >= 0 ? '+$' : '-$') + Math.abs(v).toFixed(0) },
-             grid: { color: '#21262d' } },
+        y: {
+          min: yMin, max: yMax,
+          ticks: { stepSize: STEP, color: '#8b949e', font: { size: 11 },
+                   callback: v => (v >= 0 ? '+$' : '-$') + Math.abs(v).toFixed(0) },
+          grid: { color: '#21262d' },
+        },
       },
     },
   });
