@@ -32,7 +32,6 @@ _BACKOFF_MAX_S = 16.0
 _HEARTBEAT_TIMEOUT_S = 30.0
 
 
-
 class BinancePriceUpdate:
     """A single trade price event received from Binance WebSocket.
 
