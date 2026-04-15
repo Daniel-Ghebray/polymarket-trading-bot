@@ -156,6 +156,8 @@
       border-radius: 10px; padding: 20px;
     }
     .chart-wrap canvas { max-height: 260px; }
+    /* Prevent canvas container collapsing to 0 during chart re-init */
+    #pnl-chart-wrap { min-height: 260px; }
 
     /* ── Two-col ────────────────────────────────────────── */
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -369,7 +371,7 @@
   <!-- ── P&L Chart ─────────────────────────────────────── -->
   <section>
     <h2>Cumulative P&amp;L</h2>
-    <div class="chart-wrap">
+    <div class="chart-wrap" id="pnl-chart-wrap">
       <canvas id="pnl-chart"></canvas>
     </div>
   </section>
@@ -515,17 +517,32 @@ function renderPnlChart(outcomes) {
   const last  = data[data.length - 1];
   const color = last >= 0 ? '#3fb950' : '#f85149';
 
-  // Fixed Y-axis: round min down and max up to nearest $500 so the axis
-  // doesn't rescale on every refresh as new trades arrive.
+  // Fixed Y-axis: round min down and max up to nearest $500.
   const STEP = 500;
   const rawMin = Math.min(...data);
   const rawMax = Math.max(...data);
   let yMin = Math.floor(rawMin / STEP) * STEP;
   let yMax = Math.ceil(rawMax / STEP) * STEP;
-  if (yMin === yMax) { yMin -= STEP; yMax += STEP; }  // ensure at least one band
+  if (yMin === yMax) { yMin -= STEP; yMax += STEP; }
 
-  const ctx   = document.getElementById('pnl-chart').getContext('2d');
-  if (pnlChart) pnlChart.destroy();
+  if (pnlChart) {
+    // Update in-place — no destroy/recreate, so the canvas never collapses.
+    const ds = pnlChart.data.datasets[0];
+    pnlChart.data.labels.length = 0;
+    labels.forEach(l => pnlChart.data.labels.push(l));
+    ds.data.length = 0;
+    data.forEach(v => ds.data.push(v));
+    ds.borderColor     = color;
+    ds.backgroundColor = color + '15';
+    ds.pointRadius     = data.length > 60 ? 0 : 3;
+    pnlChart.options.scales.y.min = yMin;
+    pnlChart.options.scales.y.max = yMax;
+    pnlChart.update('none');  // 'none' skips animation on refresh
+    return;
+  }
+
+  // First load — create the chart instance once.
+  const ctx = document.getElementById('pnl-chart').getContext('2d');
   pnlChart = new Chart(ctx, {
     type: 'line',
     data: { labels, datasets: [{
