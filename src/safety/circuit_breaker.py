@@ -187,20 +187,21 @@ class CircuitBreaker:
 
         Called after every fill or close with realized PnL and win/loss.
         Loss thresholds are compared against capital × configured pct.
-        Accuracy is only evaluated once the window is fully populated.
+        Accuracy is evaluated by profit factor over the last N trades —
+        trips when gross losses exceed gross wins in the rolling window.
 
         NOTE: PnL accumulation uses read-modify-write (not atomic). Safe
         for single-process paper trading; replace with Lua script for live.
 
         Args:
             pnl_usd: Realized PnL in USD. Negative for losses.
-            won: True if the trade was profitable, False otherwise.
+            won: Kept for backward compatibility; win/loss derived from pnl_usd sign.
 
         Raises:
             RedisUnavailableError: If Redis cannot be reached.
         """
         await self._update_loss(pnl_usd)
-        await self._update_accuracy(won)
+        await self._update_accuracy(pnl_usd)
 
     async def record_latency(self, latency_ms: float) -> None:
         """Record an execution latency measurement.
@@ -313,9 +314,12 @@ class CircuitBreaker:
         outcomes = await self._redis.lrange(_KEY_ACC_OUTCOMES, 0, -1)
         acc_manual = await self._redis.get(_KEY_ACC_MANUAL)
         acc_tripped = acc_manual is not None
-        win_rate: float | None = None
+        profit_factor: float | None = None
         if len(outcomes) >= self._settings.cb_accuracy_window:
-            win_rate = outcomes.count("WIN") / len(outcomes)
+            pnls = [float(v) for v in outcomes]
+            gross_win  = sum(v for v in pnls if v > 0)
+            gross_loss = abs(sum(v for v in pnls if v < 0))
+            profit_factor = gross_win / gross_loss if gross_loss > 0 else float("inf")
 
         # Latency
         consec_raw = await self._redis.get(_KEY_LAT_CONSEC)
@@ -344,7 +348,7 @@ class CircuitBreaker:
             "accuracy": {
                 "tripped": acc_tripped,
                 "outcomes_count": len(outcomes),
-                "win_rate": win_rate,
+                "profit_factor": profit_factor,
                 "requires_manual_reset": True,
             },
             "latency": {
@@ -431,27 +435,38 @@ class CircuitBreaker:
                 },
             )
 
-    async def _update_accuracy(self, won: bool) -> None:
-        """Append outcome to the rolling window and check accuracy threshold.
+    async def _update_accuracy(self, pnl_usd: float) -> None:
+        """Append trade P&L to the rolling window and check profit factor.
+
+        Profit factor = gross_wins / abs(gross_losses) over the last N trades.
+        Trips when profit_factor < cb_accuracy_min_profit_factor (default 1.0),
+        meaning cumulative losses in the window exceed cumulative wins.
+
+        Unlike a win-rate check, this correctly handles strategies with low
+        win rates but outsized wins (e.g. 25% win rate, $200 avg win vs $20
+        avg loss is profitable and should NOT trip).
 
         Args:
-            won: True if the trade was a win, False otherwise.
+            pnl_usd: Realized PnL for this trade (positive = win, negative = loss).
         """
-        outcome = "WIN" if won else "LOSS"
-        await self._redis.rpush(_KEY_ACC_OUTCOMES, outcome)
+        await self._redis.rpush(_KEY_ACC_OUTCOMES, str(round(pnl_usd, 4)))
         await self._redis.ltrim(_KEY_ACC_OUTCOMES, -self._settings.cb_accuracy_window, -1)
         outcomes = await self._redis.lrange(_KEY_ACC_OUTCOMES, 0, -1)
 
         if len(outcomes) >= self._settings.cb_accuracy_window:
-            win_rate = outcomes.count("WIN") / len(outcomes)
-            if win_rate < self._settings.cb_accuracy_threshold:
-                pct = win_rate * 100
+            pnls = [float(v) for v in outcomes]
+            gross_win  = sum(v for v in pnls if v > 0)
+            gross_loss = abs(sum(v for v in pnls if v < 0))
+            if gross_loss == 0:
+                return  # All wins — cannot trip
+            profit_factor = gross_win / gross_loss
+            min_pf = self._settings.cb_accuracy_min_profit_factor
+            if profit_factor < min_pf:
                 await self._trip(
                     "accuracy",
-                    f"ACCURACY BREAKER: Win rate {pct:.0f}% over last {len(outcomes)} trades "
-                    f"(minimum {self._settings.cb_accuracy_threshold * 100:.0f}%)."
-                    " Manual reset required.",
-                    {"win_rate": win_rate, "outcomes_count": len(outcomes)},
+                    f"ACCURACY BREAKER: Profit factor {profit_factor:.2f}x over last "
+                    f"{len(outcomes)} trades (minimum {min_pf:.1f}x). Manual reset required.",
+                    {"profit_factor": profit_factor, "outcomes_count": len(outcomes)},
                 )
 
     async def _trip(self, breaker: str, reason: str, context: dict[str, Any]) -> None:

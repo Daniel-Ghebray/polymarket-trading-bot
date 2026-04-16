@@ -258,48 +258,74 @@ class TestLossBreaker:
 
 
 # ===========================================================================
-# Accuracy breaker
+# Accuracy breaker  (profit-factor based, not win-rate based)
 # ===========================================================================
 
 
 class TestAccuracyBreaker:
     async def test_does_not_trip_with_fewer_than_window_trades(self, cb: CircuitBreaker) -> None:
+        # 19 losses of $1 (< 20-trade window) → accuracy not evaluated yet.
+        # Use $1 to stay under hourly loss limit ($100) so only accuracy is tested.
         for _ in range(19):
             await cb.record_outcome(pnl_usd=-1.0, won=False)
         can_trade, _ = await cb.check_can_trade()
         assert can_trade is True
 
-    async def test_does_not_trip_at_exactly_30pct_win_rate(self, cb: CircuitBreaker) -> None:
-        # 6 WIN + 14 LOSS = exactly 30% — must NOT trip (threshold is strictly <)
-        for _ in range(6):
-            await cb.record_outcome(pnl_usd=1.0, won=True)
-        for _ in range(14):
-            await cb.record_outcome(pnl_usd=-1.0, won=False)
+    async def test_does_not_trip_at_profit_factor_exactly_1(self, cb: CircuitBreaker) -> None:
+        # gross_win = $100, gross_loss = $100 → PF = 1.0, threshold is strictly <
+        for _ in range(10):
+            await cb.record_outcome(pnl_usd=10.0, won=True)
+        for _ in range(10):
+            await cb.record_outcome(pnl_usd=-10.0, won=False)
         can_trade, _ = await cb.check_can_trade()
         assert can_trade is True
 
-    async def test_trips_below_30pct_win_rate(
+    async def test_trips_when_losses_exceed_wins(
         self, cb: CircuitBreaker, mock_telegram: AsyncMock
     ) -> None:
-        # 5 WIN + 15 LOSS = 25% win rate
-        for _ in range(5):
-            await cb.record_outcome(pnl_usd=1.0, won=True)
-        for _ in range(15):
-            await cb.record_outcome(pnl_usd=-1.0, won=False)
+        # gross_win = $100, gross_loss = $110 → PF ≈ 0.91 < 1.0 → trips
+        for _ in range(10):
+            await cb.record_outcome(pnl_usd=10.0, won=True)
+        for _ in range(10):
+            await cb.record_outcome(pnl_usd=-11.0, won=False)
         can_trade, _ = await cb.check_can_trade()
         assert can_trade is False
         mock_telegram.send.assert_called_once()
         assert "ACCURACY" in mock_telegram.send.call_args[0][0]
 
-    async def test_only_uses_last_20_trades(self, cb: CircuitBreaker) -> None:
-        # First 10 trades: all WIN; next 20: 5 WIN + 15 LOSS (25%) → trips
-        for _ in range(10):
-            await cb.record_outcome(pnl_usd=1.0, won=True)
+    async def test_profitable_bot_with_low_win_rate_does_not_trip(
+        self, cb: CircuitBreaker
+    ) -> None:
+        # 25% win rate but large wins: 5×$50 win, 15×$5 loss
+        # gross_win = $250, gross_loss = $75 → PF ≈ 3.33 → no trip
         for _ in range(5):
-            await cb.record_outcome(pnl_usd=1.0, won=True)
+            await cb.record_outcome(pnl_usd=50.0, won=True)
         for _ in range(15):
-            await cb.record_outcome(pnl_usd=-1.0, won=False)
-        # The list is capped at 20; win rate on last 20 = 5/20 = 25%
+            await cb.record_outcome(pnl_usd=-5.0, won=False)
+        can_trade, _ = await cb.check_can_trade()
+        assert can_trade is True
+
+    async def test_trips_with_high_win_rate_but_small_wins_large_losses(
+        self, cb: CircuitBreaker
+    ) -> None:
+        # 60% win rate but small wins, large losses: 12×$5 win, 8×$20 loss
+        # gross_win = $60, gross_loss = $160 → PF = 0.375 < 1.0 → trips
+        for _ in range(12):
+            await cb.record_outcome(pnl_usd=5.0, won=True)
+        for _ in range(8):
+            await cb.record_outcome(pnl_usd=-20.0, won=False)
+        can_trade, _ = await cb.check_can_trade()
+        assert can_trade is False
+
+    async def test_only_uses_last_20_trades(self, cb: CircuitBreaker) -> None:
+        # First 10 trades: large wins ($100 each) — pushed out of window.
+        # Last 20: 5×$5 win, 15×$10 loss → gross_win $25, gross_loss $150 → trips.
+        for _ in range(10):
+            await cb.record_outcome(pnl_usd=100.0, won=True)
+        for _ in range(5):
+            await cb.record_outcome(pnl_usd=5.0, won=True)
+        for _ in range(15):
+            await cb.record_outcome(pnl_usd=-10.0, won=False)
         can_trade, _ = await cb.check_can_trade()
         assert can_trade is False
 
@@ -309,19 +335,27 @@ class TestAccuracyBreaker:
         length = await cb._redis.llen(_KEY_ACC_OUTCOMES)
         assert length == 20
 
+    async def test_all_wins_does_not_trip(self, cb: CircuitBreaker) -> None:
+        # gross_loss = 0 → profit factor = inf → must not trip
+        for _ in range(20):
+            await cb.record_outcome(pnl_usd=10.0, won=True)
+        can_trade, _ = await cb.check_can_trade()
+        assert can_trade is True
+
     async def test_requires_manual_reset_flag_set(self, cb: CircuitBreaker) -> None:
-        for _ in range(5):
-            await cb.record_outcome(pnl_usd=1.0, won=True)
-        for _ in range(15):
-            await cb.record_outcome(pnl_usd=-1.0, won=False)
+        # 12×$5 win, 8×$20 loss → PF < 1.0 → trips → flag set
+        for _ in range(12):
+            await cb.record_outcome(pnl_usd=5.0, won=True)
+        for _ in range(8):
+            await cb.record_outcome(pnl_usd=-20.0, won=False)
         flag = await cb._redis.get(_KEY_ACC_MANUAL)
         assert flag == "1"
 
     async def test_manual_reset_restores_trading(self, cb: CircuitBreaker) -> None:
-        for _ in range(5):
-            await cb.record_outcome(pnl_usd=1.0, won=True)
-        for _ in range(15):
-            await cb.record_outcome(pnl_usd=-1.0, won=False)
+        for _ in range(12):
+            await cb.record_outcome(pnl_usd=5.0, won=True)
+        for _ in range(8):
+            await cb.record_outcome(pnl_usd=-20.0, won=False)
         result = await cb.reset_breaker("accuracy")
         assert result is True
         can_trade, _ = await cb.check_can_trade()
@@ -453,19 +487,20 @@ class TestGlobalState:
         assert status["velocity"]["tripped"] is True
         assert status["loss"]["tripped"] is False
 
-    async def test_get_status_win_rate_none_below_window(self, cb: CircuitBreaker) -> None:
+    async def test_get_status_profit_factor_none_below_window(self, cb: CircuitBreaker) -> None:
         for _ in range(10):
             await cb.record_outcome(pnl_usd=1.0, won=True)
         status = await cb.get_status()
-        assert status["accuracy"]["win_rate"] is None
+        assert status["accuracy"]["profit_factor"] is None
 
-    async def test_get_status_win_rate_computed_at_window(self, cb: CircuitBreaker) -> None:
+    async def test_get_status_profit_factor_computed_at_window(self, cb: CircuitBreaker) -> None:
+        # 10×$2 win, 10×$1 loss → gross_win $20, gross_loss $10 → PF = 2.0
         for _ in range(10):
-            await cb.record_outcome(pnl_usd=1.0, won=True)
+            await cb.record_outcome(pnl_usd=2.0, won=True)
         for _ in range(10):
             await cb.record_outcome(pnl_usd=-1.0, won=False)
         status = await cb.get_status()
-        assert status["accuracy"]["win_rate"] == pytest.approx(0.5)
+        assert status["accuracy"]["profit_factor"] == pytest.approx(2.0)
 
     async def test_status_restored_after_both_auto_reset(self, cb: CircuitBreaker) -> None:
         for _ in range(11):

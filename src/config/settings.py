@@ -94,7 +94,7 @@ class Settings(BaseSettings):
     cb_loss_hourly_pct: float = 0.10  # Paper: 10% ($500/hr on $5k) — loosened for paper testing
     cb_loss_daily_pct: float = 0.15  # Paper: 15% ($750/day on $5k)
     cb_loss_total_pct: float = 0.25  # Paper: 25% ($1250 drawdown on $5k)
-    cb_accuracy_threshold: float = 0.30
+    cb_accuracy_min_profit_factor: float = 1.0  # Trip if gross_win / gross_loss < this
     cb_accuracy_window: int = 20
     cb_latency_ms: float = 500.0
     cb_latency_consecutive: int = 3

@@ -27,7 +27,7 @@ def test_settings() -> Settings:
         cb_loss_hourly_pct=0.02,
         cb_loss_daily_pct=0.05,
         cb_loss_total_pct=0.10,
-        cb_accuracy_threshold=0.30,
+        cb_accuracy_min_profit_factor=1.0,
         cb_accuracy_window=20,
         cb_latency_ms=500.0,
         cb_latency_consecutive=3,
