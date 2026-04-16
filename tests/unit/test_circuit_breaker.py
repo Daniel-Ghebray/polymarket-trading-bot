@@ -21,10 +21,12 @@ from src.safety.circuit_breaker import (
     _KEY_ACC_OUTCOMES,
     _KEY_LAT_CONSEC,
     _KEY_LAT_RESET_AT,
+    _KEY_LOSS_CUMULATIVE,
     _KEY_LOSS_DAILY,
     _KEY_LOSS_DRAWDOWN,
     _KEY_LOSS_HOURLY,
     _KEY_LOSS_MANUAL,
+    _KEY_LOSS_PEAK_EQUITY,
     _KEY_STATUS,
     _KEY_TRIPPED_BY,
     _KEY_VEL_HOUR,
@@ -166,8 +168,11 @@ class TestLossBreaker:
         assert tripped_by == "loss"
 
     async def test_trips_on_drawdown_threshold(self, cb: CircuitBreaker) -> None:
-        # Drawdown limit = $500 (10% of $5000). Seed at -500 then add -1 → -501 < -500.
-        await cb._redis.set(_KEY_LOSS_DRAWDOWN, "-500.0")
+        # Drawdown limit = $500 (10% of $5000).
+        # Seed peak=0, cumulative=-500 → drawdown already at $500 (at limit).
+        # Adding -$1 pushes current_drawdown to $501 > $500 → trips.
+        await cb._redis.set(_KEY_LOSS_PEAK_EQUITY, "0.0")
+        await cb._redis.set(_KEY_LOSS_CUMULATIVE, "-500.0")
         await cb.record_outcome(pnl_usd=-1.0, won=False)
         can_trade, _ = await cb.check_can_trade()
         assert can_trade is False
@@ -229,11 +234,27 @@ class TestLossBreaker:
         result = await cb.reset_breaker("velocity")
         assert result is False
 
-    async def test_drawdown_only_accumulates_losses(self, cb: CircuitBreaker) -> None:
+    async def test_win_reduces_drawdown(self, cb: CircuitBreaker) -> None:
+        # Correct peak-to-trough: a win that recovers a loss returns drawdown to 0.
+        # Old (buggy) code would leave drawdown at -50 permanently.
         await cb.record_outcome(pnl_usd=-50.0, won=False)
-        await cb.record_outcome(pnl_usd=100.0, won=True)  # win — drawdown unchanged
+        await cb.record_outcome(pnl_usd=100.0, won=True)
+        # cumulative = +50, peak = +50, current_drawdown = 0
         drawdown = await cb._redis.get(_KEY_LOSS_DRAWDOWN)
-        assert float(drawdown) == -50.0
+        assert float(drawdown) == pytest.approx(0.0)
+
+    async def test_profitable_bot_does_not_trip_drawdown(self, cb: CircuitBreaker) -> None:
+        # A bot with gross losses exceeding the drawdown limit but positive net P&L
+        # must NOT trip. Drawdown limit = $500. Gross losses = $600, wins = $1200.
+        # Pre-seed hourly/daily to 0 so only the drawdown check is exercised.
+        await cb._redis.set(_KEY_LOSS_HOURLY, "0.0")
+        await cb._redis.set(_KEY_LOSS_DAILY, "0.0")
+        for _ in range(6):
+            await cb.record_outcome(pnl_usd=-100.0, won=False)  # -$100 each
+            await cb.record_outcome(pnl_usd=200.0, won=True)  # +$200 each
+        # Net P&L = +$600. Max drawdown at any point = $100 (one loss then win).
+        can_trade, _ = await cb.check_can_trade()
+        assert can_trade is True
 
 
 # ===========================================================================

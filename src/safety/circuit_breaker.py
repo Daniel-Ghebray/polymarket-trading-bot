@@ -43,7 +43,9 @@ _KEY_VEL_RESET_AT = "cb:velocity:reset_at"
 
 _KEY_LOSS_HOURLY = "cb:loss:hourly_pnl"
 _KEY_LOSS_DAILY = "cb:loss:daily_pnl"
-_KEY_LOSS_DRAWDOWN = "cb:loss:total_drawdown"
+_KEY_LOSS_DRAWDOWN = "cb:loss:total_drawdown"  # stored as negative; peak - cumulative
+_KEY_LOSS_PEAK_EQUITY = "cb:loss:peak_equity"  # highest cumulative P&L seen
+_KEY_LOSS_CUMULATIVE = "cb:loss:cumulative_pnl"  # running sum of all P&L (wins + losses)
 _KEY_LOSS_MANUAL = "cb:loss:manual_reset"
 
 _KEY_ACC_OUTCOMES = "cb:accuracy:outcomes"
@@ -302,6 +304,8 @@ class CircuitBreaker:
         hourly_raw = await self._redis.get(_KEY_LOSS_HOURLY)
         daily_raw = await self._redis.get(_KEY_LOSS_DAILY)
         drawdown_raw = await self._redis.get(_KEY_LOSS_DRAWDOWN)
+        cumulative_raw = await self._redis.get(_KEY_LOSS_CUMULATIVE)
+        peak_raw = await self._redis.get(_KEY_LOSS_PEAK_EQUITY)
         loss_manual = await self._redis.get(_KEY_LOSS_MANUAL)
         loss_tripped = loss_manual is not None
 
@@ -333,6 +337,8 @@ class CircuitBreaker:
                 "hourly_pnl": float(hourly_raw) if hourly_raw else 0.0,
                 "daily_pnl": float(daily_raw) if daily_raw else 0.0,
                 "total_drawdown": float(drawdown_raw) if drawdown_raw else 0.0,
+                "cumulative_pnl": float(cumulative_raw) if cumulative_raw else 0.0,
+                "peak_equity": float(peak_raw) if peak_raw else 0.0,
                 "requires_manual_reset": True,
             },
             "accuracy": {
@@ -355,29 +361,46 @@ class CircuitBreaker:
     async def _update_loss(self, pnl_usd: float) -> None:
         """Accumulate PnL into loss buckets and check thresholds.
 
+        Uses proper peak-to-trough drawdown: tracks running cumulative P&L
+        and the highest cumulative P&L seen so far (peak equity). Drawdown is
+        peak_equity - cumulative_pnl. Wins reduce drawdown — a profitable bot
+        will never trip the total-drawdown check even if gross losses are large.
+
         Args:
             pnl_usd: Realized PnL for this trade (negative = loss).
         """
         capital = self._settings.starting_capital
         hourly_limit = -(capital * self._settings.cb_loss_hourly_pct)
         daily_limit = -(capital * self._settings.cb_loss_daily_pct)
-        drawdown_limit = -(capital * self._settings.cb_loss_total_pct)
+        drawdown_limit = capital * self._settings.cb_loss_total_pct  # positive threshold
 
+        # --- Hourly accumulator (rolling 1h TTL) ---
         hourly_raw = await self._redis.get(_KEY_LOSS_HOURLY)
         new_hourly = (float(hourly_raw) if hourly_raw else 0.0) + pnl_usd
         await self._redis.set(_KEY_LOSS_HOURLY, str(new_hourly), ttl_seconds=3600)
 
+        # --- Daily accumulator (resets at UTC midnight) ---
         daily_raw = await self._redis.get(_KEY_LOSS_DAILY)
         new_daily = (float(daily_raw) if daily_raw else 0.0) + pnl_usd
         now_utc = datetime.now(UTC)
         secs_until_midnight = 86400 - (now_utc.hour * 3600 + now_utc.minute * 60 + now_utc.second)
         await self._redis.set(_KEY_LOSS_DAILY, str(new_daily), ttl_seconds=secs_until_midnight)
 
-        if pnl_usd < 0:
-            drawdown_raw = await self._redis.get(_KEY_LOSS_DRAWDOWN)
-            new_drawdown = (float(drawdown_raw) if drawdown_raw else 0.0) + pnl_usd
-            await self._redis.set(_KEY_LOSS_DRAWDOWN, str(new_drawdown))
+        # --- Peak-to-trough drawdown (no TTL — persists across restarts) ---
+        cumulative_raw = await self._redis.get(_KEY_LOSS_CUMULATIVE)
+        new_cumulative = (float(cumulative_raw) if cumulative_raw else 0.0) + pnl_usd
+        await self._redis.set(_KEY_LOSS_CUMULATIVE, str(new_cumulative))
 
+        peak_raw = await self._redis.get(_KEY_LOSS_PEAK_EQUITY)
+        peak = float(peak_raw) if peak_raw else 0.0
+        if new_cumulative > peak:
+            peak = new_cumulative
+            await self._redis.set(_KEY_LOSS_PEAK_EQUITY, str(peak))
+
+        current_drawdown = peak - new_cumulative  # always >= 0
+        await self._redis.set(_KEY_LOSS_DRAWDOWN, str(-current_drawdown))  # store negative
+
+        # --- Check thresholds ---
         if new_hourly < hourly_limit:
             pct = abs(new_hourly / capital) * 100
             await self._trip(
@@ -394,17 +417,19 @@ class CircuitBreaker:
                 " Manual reset required.",
                 {"hourly_pnl": new_hourly, "daily_pnl": new_daily, "period": "daily"},
             )
-        else:
-            drawdown_raw2 = await self._redis.get(_KEY_LOSS_DRAWDOWN)
-            current_drawdown = float(drawdown_raw2) if drawdown_raw2 else 0.0
-            if current_drawdown < drawdown_limit:
-                pct = abs(current_drawdown / capital) * 100
-                await self._trip(
-                    "loss",
-                    f"LOSS BREAKER: Total drawdown ${abs(current_drawdown):.2f} ({pct:.1f}%)."
-                    " Manual reset required.",
-                    {"total_drawdown": current_drawdown, "period": "drawdown"},
-                )
+        elif current_drawdown > drawdown_limit:
+            pct = current_drawdown / capital * 100
+            await self._trip(
+                "loss",
+                f"LOSS BREAKER: Total drawdown ${current_drawdown:.2f} ({pct:.1f}%)."
+                " Manual reset required.",
+                {
+                    "total_drawdown": current_drawdown,
+                    "cumulative_pnl": new_cumulative,
+                    "peak_equity": peak,
+                    "period": "drawdown",
+                },
+            )
 
     async def _update_accuracy(self, won: bool) -> None:
         """Append outcome to the rolling window and check accuracy threshold.
