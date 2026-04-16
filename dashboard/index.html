@@ -155,9 +155,9 @@
       background: var(--surface); border: 1px solid var(--border);
       border-radius: 10px; padding: 20px;
     }
-    .chart-wrap canvas { max-height: 260px; }
-    /* Prevent canvas container collapsing to 0 during chart re-init */
-    #pnl-chart-wrap { min-height: 260px; }
+    /* Fixed-height container — canvas fills it via maintainAspectRatio:false */
+    #pnl-chart-wrap { height: 340px; }
+    #pnl-chart-wrap canvas { display: block; }
 
     /* ── Two-col ────────────────────────────────────────── */
     .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -177,7 +177,7 @@
     tbody tr { border-bottom: 1px solid var(--border); transition: background .1s; }
     tbody tr:last-child { border-bottom: none; }
     tbody tr:hover { background: #1c2128; }
-    tbody td { padding: 9px 14px; }
+    tbody td { padding: 6px 12px; }
     .badge {
       display: inline-block; padding: 2px 8px; border-radius: 4px;
       font-size: 11px; font-weight: 600; letter-spacing: .4px;
@@ -502,17 +502,21 @@ function renderCbBanner(status, trippedBy) {
 
 // ── Chart ────────────────────────────────────────────────────
 let pnlChart = null;
+let pnlChartIsoDates = [];  // parallel to chart labels; used by tooltip title
 
 function renderPnlChart(outcomes) {
   const sorted = [...outcomes].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   let run = 0;
-  const labels = ['Start'];
-  const data   = [0];
+  const labels   = ['Start'];
+  const data     = [0];
+  const isoDates = [null];  // 'Start' has no trade timestamp
   sorted.forEach(r => {
     run += (r.pnl_usd || 0);
     labels.push(fmtTime(r.created_at));
     data.push(+run.toFixed(4));
+    isoDates.push(r.created_at);
   });
+  pnlChartIsoDates = isoDates;
 
   const last  = data[data.length - 1];
   const color = last >= 0 ? '#3fb950' : '#f85149';
@@ -551,14 +555,21 @@ function renderPnlChart(outcomes) {
       pointHoverRadius: 5, fill: true, tension: 0.3,
     }]},
     options: {
-      responsive: true, maintainAspectRatio: true,
+      responsive: true, maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { display: false },
         tooltip: {
           backgroundColor: '#161b22', borderColor: '#30363d', borderWidth: 1,
-          titleColor: '#8b949e', bodyColor: '#e6edf3',
-          callbacks: { label: c => ` ${fmt$(c.parsed.y)}` },
+          titleColor: '#e6edf3', bodyColor: '#8b949e',
+          padding: 10,
+          callbacks: {
+            title: items => {
+              const iso = pnlChartIsoDates[items[0]?.dataIndex];
+              return iso ? fmtDateTime(iso) : 'Start';
+            },
+            label: c => ` Cumulative P&L: ${fmt$(c.parsed.y)}`,
+          },
         },
       },
       scales: {
@@ -688,7 +699,7 @@ function renderTrades(outcomes) {
     const day = r.created_at ? new Date(r.created_at).toDateString() : '';
     if (day !== lastDay) {
       lastDay = day;
-      rows.push(`<tr><td colspan="7" style="padding:6px 14px;font-size:11px;font-weight:600;color:var(--muted);background:#1c2128;text-transform:uppercase;letter-spacing:.6px;">${fmtDateHeader(r.created_at)}</td></tr>`);
+      rows.push(`<tr><td colspan="7" style="padding:5px 12px 5px 14px;font-size:11px;font-weight:700;color:var(--blue);background:#1c2128;letter-spacing:.5px;border-left:3px solid var(--accent);">${fmtDateHeader(r.created_at)}</td></tr>`);
     }
     const won = r.signal_was_correct;
     const pnl = r.pnl_usd;
