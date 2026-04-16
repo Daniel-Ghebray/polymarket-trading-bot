@@ -188,6 +188,28 @@
     .badge-loss { background: rgba(248,81,73,.15);  color: var(--red); }
     .mono { font-family: monospace; }
 
+    /* ── Section header row (title + controls) ──────────── */
+    .section-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .section-header h2 { margin-bottom: 0; }
+    .section-header-right { display: flex; align-items: center; gap: 10px; }
+
+    /* ── Toggle button ──────────────────────────────────── */
+    button.toggle-btn {
+      background: none; border: 1px solid var(--border); color: var(--muted);
+      border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px;
+      transition: all .15s;
+    }
+    button.toggle-btn:hover { border-color: var(--blue); color: var(--text); }
+    button.toggle-btn.active {
+      background: rgba(88,166,255,.12); border-color: var(--blue); color: var(--blue);
+    }
+
+    /* ── Scrollable table body ──────────────────────────── */
+    .table-scroll { max-height: 600px; overflow-y: auto; }
+
     /* ── Skip bars ──────────────────────────────────────── */
     .skip-list { display: flex; flex-direction: column; gap: 8px; }
     .skip-row  { display: flex; align-items: center; gap: 10px; }
@@ -370,7 +392,10 @@
 
   <!-- ── P&L Chart ─────────────────────────────────────── -->
   <section>
-    <h2>Cumulative P&amp;L</h2>
+    <div class="section-header">
+      <h2>Cumulative P&amp;L</h2>
+      <button class="toggle-btn" id="chart-today-btn">Today Only</button>
+    </div>
     <div class="chart-wrap" id="pnl-chart-wrap">
       <canvas id="pnl-chart"></canvas>
     </div>
@@ -379,19 +404,24 @@
   <!-- ── Trade Table + Skip Reasons ───────────────────── -->
   <div class="row2">
     <section>
-      <h2>Recent Trades</h2>
+      <div class="section-header">
+        <h2>Recent Trades <span id="trades-count" style="font-size:11px;color:var(--muted);text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+        <button class="toggle-btn" id="trades-today-btn">Today Only</button>
+      </div>
       <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Time</th><th>Side</th><th>Edge</th>
-              <th>Size</th><th>Entry</th><th>Result</th><th>P&amp;L</th>
-            </tr>
-          </thead>
-          <tbody id="trades-tbody">
-            <tr><td colspan="7" class="empty">Loading…</td></tr>
-          </tbody>
-        </table>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th><th>Side</th><th>Edge</th>
+                <th>Size</th><th>Entry</th><th>Result</th><th>P&amp;L</th>
+              </tr>
+            </thead>
+            <tbody id="trades-tbody">
+              <tr><td colspan="7" class="empty">Loading…</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -500,12 +530,28 @@ function renderCbBanner(status, trippedBy) {
   time.textContent  = `Live · ${new Date().toLocaleTimeString()}`;
 }
 
+// ── Today-only state ─────────────────────────────────────────
+let todayOnlyTrades = false;
+let todayOnlyChart  = false;
+let allOutcomes     = [];
+
+function getUtcMidnight() {
+  const d = new Date();
+  d.setUTCHours(0, 0, 0, 0);
+  return d;
+}
+function filterToday(outcomes) {
+  const midnight = getUtcMidnight();
+  return outcomes.filter(r => new Date(r.created_at) >= midnight);
+}
+
 // ── Chart ────────────────────────────────────────────────────
 let pnlChart = null;
 let pnlChartIsoDates = [];  // parallel to chart labels; used by tooltip title
 
-function renderPnlChart(outcomes) {
-  const sorted = [...outcomes].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+function renderPnlChart(outcomes, todayOnly = false) {
+  const source = todayOnly ? filterToday(outcomes) : outcomes;
+  const sorted = [...source].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   let run = 0;
   const labels   = ['Start'];
   const data     = [0];
@@ -521,10 +567,11 @@ function renderPnlChart(outcomes) {
   const last  = data[data.length - 1];
   const color = last >= 0 ? '#3fb950' : '#f85149';
 
-  // Fixed Y-axis: round min down and max up to nearest $500.
-  const STEP = 500;
+  // Fixed Y-axis: round min/max to nearest step. Step size scales with range.
   const rawMin = Math.min(...data);
   const rawMax = Math.max(...data);
+  const range  = rawMax - rawMin || 1;
+  const STEP   = range <= 200 ? 50 : range <= 1000 ? 100 : range <= 3000 ? 500 : 1000;
   let yMin = Math.floor(rawMin / STEP) * STEP;
   let yMax = Math.ceil(rawMax / STEP) * STEP;
   if (yMin === yMax) { yMin -= STEP; yMax += STEP; }
@@ -683,15 +730,29 @@ function renderOverview(outcomes, skips) {
 }
 
 // ── Trade table ──────────────────────────────────────────────
-function renderTrades(outcomes) {
-  const tbody = document.getElementById('trades-tbody');
-  if (!outcomes.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty">No trades yet</td></tr>';
+function renderTrades(outcomes, todayOnly = false) {
+  const tbody   = document.getElementById('trades-tbody');
+  const countEl = document.getElementById('trades-count');
+  const pool    = todayOnly ? filterToday(outcomes) : outcomes;
+
+  if (!pool.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty">${todayOnly ? 'No trades today' : 'No trades yet'}</td></tr>`;
+    if (countEl) countEl.textContent = todayOnly ? '(0 today)' : '';
     return;
   }
-  const sorted = [...outcomes]
+
+  const MAX = 100;
+  const sorted = [...pool]
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-    .slice(0, 50);
+    .slice(0, MAX);
+
+  if (countEl) {
+    const shown = sorted.length;
+    const total = pool.length;
+    countEl.textContent = todayOnly
+      ? `(${shown} today)`
+      : shown < total ? `(showing ${shown} of ${total})` : `(${total} trades)`;
+  }
 
   let lastDay = null;
   const rows = [];
@@ -808,13 +869,15 @@ async function refresh() {
     const exposure = parseFloat(exposureRaw) || 0;
     const status   = cbStatus || 'TRADING';
 
+    allOutcomes = outcomes;
+
     renderCbBanner(status, cbTrippedBy);
     renderPortfolio(outcomes);
     renderToday(outcomes);
     renderExposure(exposure);
     renderOverview(outcomes, skips);
-    renderPnlChart(outcomes);
-    renderTrades(outcomes);
+    renderPnlChart(outcomes, todayOnlyChart);
+    renderTrades(outcomes, todayOnlyTrades);
     renderSkips(skips);
     renderSafety(outcomes, status, exposure);
 
@@ -841,6 +904,18 @@ function startCountdown() {
 }
 
 document.getElementById('refresh-btn').onclick = () => { startCountdown(); refresh(); };
+
+document.getElementById('trades-today-btn').onclick = () => {
+  todayOnlyTrades = !todayOnlyTrades;
+  document.getElementById('trades-today-btn').classList.toggle('active', todayOnlyTrades);
+  renderTrades(allOutcomes, todayOnlyTrades);
+};
+
+document.getElementById('chart-today-btn').onclick = () => {
+  todayOnlyChart = !todayOnlyChart;
+  document.getElementById('chart-today-btn').classList.toggle('active', todayOnlyChart);
+  renderPnlChart(allOutcomes, todayOnlyChart);
+};
 
 refresh();
 startCountdown();
