@@ -369,7 +369,9 @@ class CircuitBreaker:
 
         daily_raw = await self._redis.get(_KEY_LOSS_DAILY)
         new_daily = (float(daily_raw) if daily_raw else 0.0) + pnl_usd
-        await self._redis.set(_KEY_LOSS_DAILY, str(new_daily), ttl_seconds=86400)
+        now_utc = datetime.now(UTC)
+        secs_until_midnight = 86400 - (now_utc.hour * 3600 + now_utc.minute * 60 + now_utc.second)
+        await self._redis.set(_KEY_LOSS_DAILY, str(new_daily), ttl_seconds=secs_until_midnight)
 
         if pnl_usd < 0:
             drawdown_raw = await self._redis.get(_KEY_LOSS_DRAWDOWN)

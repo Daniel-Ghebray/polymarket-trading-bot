@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -28,7 +29,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_TTL_ONE_DAY = 86400  # seconds
+
+def _secs_until_midnight_utc() -> int:
+    """Return seconds remaining until the next UTC midnight.
+
+    Used to set TTLs on daily counters so they always reset at UTC midnight
+    rather than rolling 24h from when the key was created.
+    """
+    now = datetime.now(timezone.utc)
+    return 86400 - (now.hour * 3600 + now.minute * 60 + now.second)
 
 
 @dataclass
@@ -199,7 +208,9 @@ class PositionSizer:
                 await self._telegram.send(
                     f"DAILY LOSS LIMIT: Down {pct_down:.1f}% today. No new trades."
                 )
-                await self._redis.set("pos:daily_loss_alerted", "1", ttl_seconds=_TTL_ONE_DAY)
+                await self._redis.set(
+                    "pos:daily_loss_alerted", "1", ttl_seconds=_secs_until_midnight_utc()
+                )
             logger.warning("Daily loss limit hit: pnl=%.2f limit=%.2f", daily_pnl, loss_limit)
             return PositionSizeResult(
                 size_usd=0.0,
@@ -313,7 +324,7 @@ class PositionSizer:
         """
         await self._redis.incrbyfloat("pos:exposure:total", size_usd)
         await self._redis.incrbyfloat(f"pos:exposure:{market_id}", size_usd)
-        await self._redis.incr_with_ttl("pos:trade_count_today", _TTL_ONE_DAY)
+        await self._redis.incr_with_ttl("pos:trade_count_today", _secs_until_midnight_utc())
         logger.debug("record_open: market=%s size=%.2f", market_id, size_usd)
 
     async def record_close(self, market_id: str, size_usd: float, pnl_usd: float) -> None:
@@ -330,11 +341,13 @@ class PositionSizer:
         await self._redis.incrbyfloat("pos:exposure:total", -size_usd)
         await self._redis.delete(f"pos:exposure:{market_id}")
 
-        # incrbyfloat creates the key if absent — set TTL when first created
+        # incrbyfloat creates the key if absent — set TTL when first created.
+        # Always use seconds-until-midnight-UTC so the key resets at midnight
+        # regardless of when the first trade of the day closes.
         pnl_existed = await self._redis.get("pos:daily_pnl") is not None
         await self._redis.incrbyfloat("pos:daily_pnl", pnl_usd)
         if not pnl_existed:
-            await self._redis.expire("pos:daily_pnl", _TTL_ONE_DAY)
+            await self._redis.expire("pos:daily_pnl", _secs_until_midnight_utc())
 
         logger.debug("record_close: market=%s size=%.2f pnl=%.2f", market_id, size_usd, pnl_usd)
 

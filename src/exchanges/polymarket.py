@@ -29,12 +29,28 @@ _STALE_ALERT_THRESHOLD_S = 5.0
 _STALE_DROP_THRESHOLD_S = 10.0
 _ERROR_BODY_MAX_CHARS = 300  # Max response body chars to log on non-200
 
-# Polymarket API blocks requests with the default Python aiohttp User-Agent (returns 403).
+# Polymarket CLOB is behind Cloudflare and rejects plain aiohttp User-Agents.
+# A full browser header set reduces the chance of a 403 challenge response.
 _HEADERS = {
     "User-Agent": (
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36"
-    )
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Origin": "https://polymarket.com",
+    "Referer": "https://polymarket.com/",
+    "Sec-Fetch-Dest": "empty",
+    "Sec-Fetch-Mode": "cors",
+    "Sec-Fetch-Site": "same-site",
+    "Connection": "keep-alive",
 }
+
+# Exponential backoff state for 403 responses (Cloudflare blocks).
+# Starts at 5s, doubles each consecutive 403, caps at 60s. Resets on success.
+_403_BACKOFF_INITIAL_S = 5.0
+_403_BACKOFF_MAX_S = 60.0
 
 
 @dataclass
@@ -136,6 +152,7 @@ class PolymarketFeed:
         self._cache: dict[str, ContractPrice] = {}
         self._running = False
         self._task: asyncio.Task[None] | None = None
+        self._403_consecutive: int = 0  # consecutive 403 count for backoff
 
     async def start(self) -> None:
         """Launch the background polling loop as an asyncio Task."""
@@ -272,8 +289,25 @@ class PolymarketFeed:
         try:
             async with session.get(url, params={"token_id": token_id}) as resp:
                 if resp.status == 429:  # noqa: PLR2004
-                    logger.warning("Polymarket rate limited (429) — backing off")
+                    logger.warning("Polymarket rate limited (429) — backing off 2s")
                     await asyncio.sleep(2.0)
+                    return
+                if resp.status == 403:  # noqa: PLR2004
+                    self._403_consecutive += 1
+                    backoff = min(
+                        _403_BACKOFF_INITIAL_S * (2.0 ** (self._403_consecutive - 1)),
+                        _403_BACKOFF_MAX_S,
+                    )
+                    body = (await resp.text())[:_ERROR_BODY_MAX_CHARS]
+                    logger.warning(
+                        "Polymarket 403 (Cloudflare?) attempt=%d backoff=%.0fs "
+                        "token=%s body_preview=%s",
+                        self._403_consecutive,
+                        backoff,
+                        token_id[:20],
+                        body[:200],
+                    )
+                    await asyncio.sleep(backoff)
                     return
                 if resp.status != 200:  # noqa: PLR2004
                     body = (await resp.text())[:_ERROR_BODY_MAX_CHARS]
@@ -281,13 +315,14 @@ class PolymarketFeed:
                         "Polymarket midpoint fetch non-200 [status=%s token=%s body=%s]",
                         resp.status,
                         token_id[:20],
-                        body[:100],
+                        body[:200],
                     )
                     return
                 data = await resp.json()
                 price = self._parse_midpoint(token_id, data, fetch_start_ms)
                 if price is not None:
                     self._cache[token_id] = price
+                    self._403_consecutive = 0  # reset backoff on any successful fetch
         except (aiohttp.ClientError, ValueError) as exc:
             logger.error(
                 "Polymarket midpoint fetch failed",
