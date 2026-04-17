@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import asyncpg
@@ -21,12 +21,13 @@ if hasattr(sys.stdout, "reconfigure"):
 # Load .env early so DATABASE_URL is available at module level
 try:
     from dotenv import load_dotenv
+
     load_dotenv()
 except ImportError:
     pass
 
 # Only include data from clean sessions (after duplicate-prevention fix)
-CLEAN_FROM = datetime(2026, 4, 3, 7, 15, 0, tzinfo=timezone.utc)
+CLEAN_FROM = datetime(2026, 4, 3, 7, 15, 0, tzinfo=UTC)
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "").lstrip("#").strip()
 REPORT_PATH = Path(__file__).parent.parent / "docs" / "PAPER_TRADING_ANALYSIS.md"
@@ -35,6 +36,7 @@ REPORT_PATH = Path(__file__).parent.parent / "docs" / "PAPER_TRADING_ANALYSIS.md
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _wr(wins: int, total: int) -> str:
     return f"{wins / total * 100:.0f}%" if total else "—"
@@ -65,15 +67,21 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
         CLEAN_FROM,
     )
     wins = await conn.fetchval(
-        "SELECT COUNT(*) FROM trade_logs WHERE timestamp >= $1 AND event_type='outcome' AND signal_was_correct=true",
+        "SELECT COUNT(*) FROM trade_logs"
+        " WHERE timestamp >= $1 AND event_type='outcome'"
+        " AND signal_was_correct=true",
         CLEAN_FROM,
     )
     losses = await conn.fetchval(
-        "SELECT COUNT(*) FROM trade_logs WHERE timestamp >= $1 AND event_type='outcome' AND signal_was_correct=false",
+        "SELECT COUNT(*) FROM trade_logs"
+        " WHERE timestamp >= $1 AND event_type='outcome'"
+        " AND signal_was_correct=false",
         CLEAN_FROM,
     )
     open_trades = await conn.fetchval(
-        "SELECT COUNT(*) FROM trade_logs WHERE timestamp >= $1 AND event_type='outcome' AND signal_was_correct IS NULL",
+        "SELECT COUNT(*) FROM trade_logs"
+        " WHERE timestamp >= $1 AND event_type='outcome'"
+        " AND signal_was_correct IS NULL",
         CLEAN_FROM,
     )
     skips = await conn.fetchval(
@@ -81,23 +89,28 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
         CLEAN_FROM,
     )
     total_pnl = await conn.fetchval(
-        "SELECT COALESCE(SUM(pnl_usd),0) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
+        "SELECT COALESCE(SUM(pnl_usd),0) FROM trade_logs"
+        " WHERE timestamp>=$1 AND event_type='outcome'",
         CLEAN_FROM,
     )
     gross_profit = await conn.fetchval(
-        "SELECT COALESCE(SUM(pnl_usd),0) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome' AND pnl_usd>0",
+        "SELECT COALESCE(SUM(pnl_usd),0) FROM trade_logs"
+        " WHERE timestamp>=$1 AND event_type='outcome' AND pnl_usd>0",
         CLEAN_FROM,
     )
     gross_loss = await conn.fetchval(
-        "SELECT COALESCE(SUM(pnl_usd),0) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome' AND pnl_usd<0",
+        "SELECT COALESCE(SUM(pnl_usd),0) FROM trade_logs"
+        " WHERE timestamp>=$1 AND event_type='outcome' AND pnl_usd<0",
         CLEAN_FROM,
     )
     avg_win = await conn.fetchval(
-        "SELECT COALESCE(AVG(pnl_usd),0) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome' AND pnl_usd>0",
+        "SELECT COALESCE(AVG(pnl_usd),0) FROM trade_logs"
+        " WHERE timestamp>=$1 AND event_type='outcome' AND pnl_usd>0",
         CLEAN_FROM,
     )
     avg_loss_val = await conn.fetchval(
-        "SELECT COALESCE(AVG(pnl_usd),0) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome' AND pnl_usd<0",
+        "SELECT COALESCE(AVG(pnl_usd),0) FROM trade_logs"
+        " WHERE timestamp>=$1 AND event_type='outcome' AND pnl_usd<0",
         CLEAN_FROM,
     )
     best_trade = await conn.fetchval(
@@ -109,27 +122,29 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
         CLEAN_FROM,
     )
     avg_edge = await conn.fetchval(
-        "SELECT COALESCE(AVG(edge_at_detection),0) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
+        "SELECT COALESCE(AVG(edge_at_detection),0) FROM trade_logs"
+        " WHERE timestamp>=$1 AND event_type='outcome'",
         CLEAN_FROM,
     )
     avg_hold = await conn.fetchval(
-        "SELECT COALESCE(AVG(hold_time_minutes),0) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
+        "SELECT COALESCE(AVG(hold_time_minutes),0) FROM trade_logs"
+        " WHERE timestamp>=$1 AND event_type='outcome'",
         CLEAN_FROM,
     )
     avg_latency = await conn.fetchval(
-        "SELECT COALESCE(AVG(execution_latency_ms),0) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
+        "SELECT COALESCE(AVG(execution_latency_ms),0) FROM trade_logs"
+        " WHERE timestamp>=$1 AND event_type='outcome'",
         CLEAN_FROM,
     )
     max_latency = await conn.fetchval(
-        "SELECT COALESCE(MAX(execution_latency_ms),0) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
+        "SELECT COALESCE(MAX(execution_latency_ms),0) FROM trade_logs"
+        " WHERE timestamp>=$1 AND event_type='outcome'",
         CLEAN_FROM,
     )
 
     win_rate = wins / outcomes * 100 if outcomes else 0.0
     profit_factor = (
-        abs(gross_profit / gross_loss)
-        if gross_loss and gross_loss != 0
-        else float("inf")
+        abs(gross_profit / gross_loss) if gross_loss and gross_loss != 0 else float("inf")
     )
 
     # ------------------------------------------------------------------
@@ -327,15 +342,18 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
     # 10. Latency percentiles
     # ------------------------------------------------------------------
     lat_p50 = await conn.fetchval(
-        "SELECT PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY execution_latency_ms) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
+        "SELECT PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY execution_latency_ms)"
+        " FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
         CLEAN_FROM,
     )
     lat_p95 = await conn.fetchval(
-        "SELECT PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_latency_ms) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
+        "SELECT PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY execution_latency_ms)"
+        " FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
         CLEAN_FROM,
     )
     lat_p99 = await conn.fetchval(
-        "SELECT PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY execution_latency_ms) FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
+        "SELECT PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY execution_latency_ms)"
+        " FROM trade_logs WHERE timestamp>=$1 AND event_type='outcome'",
         CLEAN_FROM,
     )
 
@@ -358,7 +376,7 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
     # ==================================================================
     # Build markdown report
     # ==================================================================
-    generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    generated_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     lines: list[str] = []
 
     def h1(t: str) -> None:
@@ -467,7 +485,9 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
         w = r["wins"] or 0
         row(
             r["tier"] or "?",
-            str(t), str(w), _wr(w, t),
+            str(t),
+            str(w),
+            _wr(w, t),
             _fmt_pnl(float(r["avg_pnl"])),
             _fmt_pnl(float(r["total_pnl"])),
         )
@@ -481,7 +501,9 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
         w = r["wins"] or 0
         row(
             r["side"] or "?",
-            str(t), str(w), _wr(w, t),
+            str(t),
+            str(w),
+            _wr(w, t),
             _fmt_pnl(float(r["avg_pnl"])),
             _fmt_pnl(float(r["total_pnl"])),
         )
@@ -495,7 +517,9 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
         w = r["wins"] or 0
         row(
             r["bucket"] or "?",
-            str(t), str(w), _wr(w, t),
+            str(t),
+            str(w),
+            _wr(w, t),
             _fmt_pnl(float(r["avg_pnl"])),
             _fmt_pnl(float(r["total_pnl"])),
         )
@@ -560,7 +584,9 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
         if win_rate >= 60:
             findings.append(f"**Win rate {win_rate:.1f}%** — strong signal quality (target >55%).")
         elif win_rate >= 50:
-            findings.append(f"Win rate {win_rate:.1f}% — above breakeven but marginal; monitor closely.")
+            findings.append(
+                f"Win rate {win_rate:.1f}% — above breakeven but marginal; monitor closely."
+            )
         else:
             findings.append(f"⚠️ Win rate {win_rate:.1f}% — below 50%, strategy may lack real edge.")
 
@@ -578,44 +604,75 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
         elif profit_factor >= 1.0:
             findings.append(f"Profit factor {profit_factor:.2f}x — marginally positive.")
         else:
-            findings.append(f"⚠️ Profit factor {profit_factor:.2f}x — gross losses exceed gross profits.")
+            findings.append(
+                f"⚠️ Profit factor {profit_factor:.2f}x — gross losses exceed gross profits."
+            )
 
         # Streaks
         if max_loss_streak >= 5:
-            findings.append(f"⚠️ Max loss streak {max_loss_streak} — review circuit breaker accuracy threshold.")
+            findings.append(
+                f"⚠️ Max loss streak {max_loss_streak} — review circuit breaker accuracy threshold."
+            )
         else:
             findings.append(f"Max loss streak: {max_loss_streak} — within acceptable range.")
 
         # Drawdown
         if max_drawdown > 0:
-            findings.append(f"Max drawdown: **${max_drawdown:.2f}** (${5000 - max_drawdown:.0f} remaining of $5,000 paper capital).")
+            remaining = 5000 - max_drawdown
+            findings.append(
+                f"Max drawdown: **${max_drawdown:.2f}**"
+                f" (${remaining:.0f} remaining of $5,000 paper capital)."
+            )
 
         # Liquidity gaps
         if len(zero_trade_hours) > 12:
-            findings.append(f"⚠️ Trading only active in {24 - len(zero_trade_hours)}/24 UTC hours — check Polymarket market availability.")
+            active_count = 24 - len(zero_trade_hours)
+            findings.append(
+                f"⚠️ Trading only active in {active_count}/24 UTC hours"
+                " — check Polymarket market availability."
+            )
         elif zero_trade_hours:
-            findings.append(f"Zero-trade UTC hours: {len(zero_trade_hours)}/24 — {', '.join(f'{h:02d}:00' for h in zero_trade_hours[:6])}{'…' if len(zero_trade_hours) > 6 else ''}.")
+            gap_str = ", ".join(f"{h:02d}:00" for h in zero_trade_hours[:6])
+            ellipsis = "…" if len(zero_trade_hours) > 6 else ""
+            findings.append(
+                f"Zero-trade UTC hours: {len(zero_trade_hours)}/24 — {gap_str}{ellipsis}."
+            )
 
         # Signal quality
         decay = float(sig_quality["avg_decay"])
         age_ms = float(sig_quality["avg_age_ms"])
         if sig_quality["decay_tracked"] > 0 and decay > 0.005:
-            findings.append(f"Edge decay averaging {decay * 100:.2f}% — signals are losing ~{decay / float(sig_quality['avg_edge_detect']) * 100:.0f}% of detected edge by submission.")
+            detect_edge = float(sig_quality["avg_edge_detect"])
+            loss_pct = decay / detect_edge * 100 if detect_edge else 0
+            findings.append(
+                f"Edge decay averaging {decay * 100:.2f}%"
+                f" — signals are losing ~{loss_pct:.0f}%"
+                " of detected edge by submission."
+            )
         if age_ms > 150:
-            findings.append(f"⚠️ Avg signal age {age_ms:.0f}ms approaching 200ms limit — optimize the signal-to-order path.")
+            findings.append(
+                f"⚠️ Avg signal age {age_ms:.0f}ms approaching 200ms limit"
+                " — optimize the signal-to-order path."
+            )
         else:
             findings.append(f"Signal age healthy: {age_ms:.0f}ms avg (limit 200ms).")
 
         # Latency
         if avg_latency and avg_latency < 100:
             p95_str = f"{lat_p95:.0f}" if lat_p95 else "?"
-            findings.append(f"Execution latency healthy: {avg_latency:.0f}ms mean, {p95_str}ms p95.")
+            findings.append(
+                f"Execution latency healthy: {avg_latency:.0f}ms mean, {p95_str}ms p95."
+            )
         elif avg_latency:
-            findings.append(f"⚠️ Execution latency elevated: {avg_latency:.0f}ms mean — investigate.")
+            findings.append(
+                f"⚠️ Execution latency elevated: {avg_latency:.0f}ms mean — investigate."
+            )
 
         # Skip rate
         skip_pct = skips / (skips + outcomes) * 100 if (skips + outcomes) else 0
-        findings.append(f"{skip_pct:.1f}% of signals were skipped ({skips:,} skips vs {outcomes:,} trades).")
+        findings.append(
+            f"{skip_pct:.1f}% of signals were skipped ({skips:,} skips vs {outcomes:,} trades)."
+        )
 
     for finding in findings:
         lines.append(f"- {finding}")
@@ -636,20 +693,30 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
     print(f"  Win rate:        {win_rate:.1f}%")
     print(f"  Total P&L:       ${total_pnl:+.2f}")
     pf_str = f"{profit_factor:.2f}x" if profit_factor != float("inf") else "∞"
-    print(f"  Profit factor:   {pf_str}  (avg win ${avg_win:.2f} / avg loss ${abs(avg_loss_val):.2f})")
-    print(f"  Best/worst day:  ", end="")
+    avg_l = f"${abs(avg_loss_val):.2f}"
+    print(f"  Profit factor:   {pf_str}  (avg win ${avg_win:.2f} / avg loss {avg_l})")
+    print("  Best/worst day:  ", end="")
     if daily:
         bd = max(daily, key=lambda r: float(r["pnl"] or 0))
         wd = min(daily, key=lambda r: float(r["pnl"] or 0))
-        print(f"{bd['day']} ({_fmt_pnl(float(bd['pnl']))})  /  {wd['day']} ({_fmt_pnl(float(wd['pnl']))})")
+        bd_str = f"{bd['day']} ({_fmt_pnl(float(bd['pnl']))})"
+        wd_str = f"{wd['day']} ({_fmt_pnl(float(wd['pnl']))})"
+        print(f"{bd_str}  /  {wd_str}")
     else:
         print("—")
-    print(f"  Avg edge:        {avg_edge * 100:.1f}%  (detect) -> {float(sig_quality['avg_edge_submit']) * 100:.1f}%  (submit)")
-    print(f"  Signal age:      {float(sig_quality['avg_age_ms']):.0f}ms avg  (max {float(sig_quality['max_age_ms']):.0f}ms)")
-    print(f"  Latency p50/p95: {f'{lat_p50:.0f}' if lat_p50 else '?'}/{f'{lat_p95:.0f}' if lat_p95 else '?'} ms")
+    edge_sub = float(sig_quality["avg_edge_submit"]) * 100
+    print(f"  Avg edge:        {avg_edge * 100:.1f}%  (detect) -> {edge_sub:.1f}%  (submit)")
+    age_avg = float(sig_quality["avg_age_ms"])
+    age_max = float(sig_quality["max_age_ms"])
+    print(f"  Signal age:      {age_avg:.0f}ms avg  (max {age_max:.0f}ms)")
+    p50_str = f"{lat_p50:.0f}" if lat_p50 else "?"
+    p95_str = f"{lat_p95:.0f}" if lat_p95 else "?"
+    print(f"  Latency p50/p95: {p50_str}/{p95_str} ms")
     print(f"  Max drawdown:    ${max_drawdown:.2f}")
     print(f"  Streak (W/L):    {max_win_streak} / {max_loss_streak}")
-    print(f"  Active hours:    {24 - len(zero_trade_hours)}/24 UTC  (gaps: {len(zero_trade_hours)}h)")
+    active_h = 24 - len(zero_trade_hours)
+    gap_h = len(zero_trade_hours)
+    print(f"  Active hours:    {active_h}/24 UTC  (gaps: {gap_h}h)")
     print(f"  Skips:           {skips:,}")
     print("=" * 62)
     print("\nKey findings:")
@@ -661,5 +728,6 @@ async def run() -> None:  # noqa: PLR0912, PLR0915
 
 if __name__ == "__main__":
     from dotenv import load_dotenv
+
     load_dotenv()
     asyncio.run(run())

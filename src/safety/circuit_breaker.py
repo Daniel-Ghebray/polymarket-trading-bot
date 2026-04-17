@@ -241,12 +241,22 @@ class CircuitBreaker:
         """
         self._can_trade_cache = None
         await self._redis.delete(
-            _KEY_STATUS, _KEY_TRIPPED_BY, _KEY_TRIPPED_AT,
-            _KEY_VEL_MINUTE, _KEY_VEL_HOUR, _KEY_VEL_RESET_AT,
-            _KEY_LOSS_HOURLY, _KEY_LOSS_DAILY, _KEY_LOSS_DRAWDOWN,
-            _KEY_LOSS_PEAK_EQUITY, _KEY_LOSS_CUMULATIVE, _KEY_LOSS_MANUAL,
-            _KEY_ACC_OUTCOMES, _KEY_ACC_MANUAL,
-            _KEY_LAT_CONSEC, _KEY_LAT_RESET_AT,
+            _KEY_STATUS,
+            _KEY_TRIPPED_BY,
+            _KEY_TRIPPED_AT,
+            _KEY_VEL_MINUTE,
+            _KEY_VEL_HOUR,
+            _KEY_VEL_RESET_AT,
+            _KEY_LOSS_HOURLY,
+            _KEY_LOSS_DAILY,
+            _KEY_LOSS_DRAWDOWN,
+            _KEY_LOSS_PEAK_EQUITY,
+            _KEY_LOSS_CUMULATIVE,
+            _KEY_LOSS_MANUAL,
+            _KEY_ACC_OUTCOMES,
+            _KEY_ACC_MANUAL,
+            _KEY_LAT_CONSEC,
+            _KEY_LAT_RESET_AT,
         )
         logger.info("Circuit breaker state cleared for new session")
 
@@ -338,7 +348,7 @@ class CircuitBreaker:
         profit_factor: float | None = None
         if len(outcomes) >= self._settings.cb_accuracy_window:
             pnls = [float(v) for v in outcomes]
-            gross_win  = sum(v for v in pnls if v > 0)
+            gross_win = sum(v for v in pnls if v > 0)
             gross_loss = abs(sum(v for v in pnls if v < 0))
             profit_factor = gross_win / gross_loss if gross_loss > 0 else float("inf")
 
@@ -480,7 +490,7 @@ class CircuitBreaker:
         # before any trip can fire.
         if len(outcomes) >= self._settings.cb_accuracy_window:
             pnls = [float(v) for v in outcomes]
-            gross_win  = sum(v for v in pnls if v > 0)
+            gross_win = sum(v for v in pnls if v > 0)
             gross_loss = abs(sum(v for v in pnls if v < 0))
             if gross_loss == 0:
                 return  # All wins — cannot trip

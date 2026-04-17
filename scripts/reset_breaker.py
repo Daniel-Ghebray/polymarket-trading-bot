@@ -90,8 +90,11 @@ def _print_status(status: dict) -> None:
     print(
         f"  Velocity:  {vel_str:<8} "
         f"(minute: {v['minute_count']}/10, hour: {v['hour_count']}/50)"
-        + (f"  [auto-resets at {time.strftime('%H:%M:%S', time.localtime(v['reset_at']))}]"
-           if v["reset_at"] else "")
+        + (
+            f"  [auto-resets at {time.strftime('%H:%M:%S', time.localtime(v['reset_at']))}]"
+            if v["reset_at"]
+            else ""
+        )
     )
 
     lo = status["loss"]
@@ -118,8 +121,11 @@ def _print_status(status: dict) -> None:
     print(
         f"  Latency:   {lat_str:<8} "
         f"(consecutive_slow: {la['consecutive_slow']})"
-        + (f"  [auto-resets at {time.strftime('%H:%M:%S', time.localtime(la['reset_at']))}]"
-           if la["reset_at"] else "")
+        + (
+            f"  [auto-resets at {time.strftime('%H:%M:%S', time.localtime(la['reset_at']))}]"
+            if la["reset_at"]
+            else ""
+        )
     )
 
     print("=" * 50)
@@ -172,9 +178,7 @@ async def run(args: argparse.Namespace) -> int:
             logger.info("Reset successful. Trading may resume.")
             return 0
 
-        logger.error(
-            "Reset rejected for '%s'. Breaker may not be tripped.", args.breaker
-        )
+        logger.error("Reset rejected for '%s'. Breaker may not be tripped.", args.breaker)
         return 1
 
     except RedisUnavailableError as exc:

@@ -267,10 +267,7 @@ _INDEXES = [
         "CREATE INDEX IF NOT EXISTS idx_tl_skip_reason "
         "ON trade_logs (skip_reason) WHERE event_type = 'skip';"
     ),
-    (
-        "CREATE INDEX IF NOT EXISTS idx_tl_pnl "
-        "ON trade_logs (pnl_usd) WHERE event_type = 'outcome';"
-    ),
+    ("CREATE INDEX IF NOT EXISTS idx_tl_pnl ON trade_logs (pnl_usd) WHERE event_type = 'outcome';"),
     # connection_events
     "CREATE INDEX IF NOT EXISTS idx_ce_feed ON connection_events (feed_name);",
     "CREATE INDEX IF NOT EXISTS idx_ce_timestamp ON connection_events (timestamp DESC);",

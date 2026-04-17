@@ -293,9 +293,7 @@ class TestAccuracyBreaker:
         mock_telegram.send.assert_called_once()
         assert "ACCURACY" in mock_telegram.send.call_args[0][0]
 
-    async def test_profitable_bot_with_low_win_rate_does_not_trip(
-        self, cb: CircuitBreaker
-    ) -> None:
+    async def test_profitable_bot_with_low_win_rate_does_not_trip(self, cb: CircuitBreaker) -> None:
         # 25% win rate but large wins: 5×$50 win, 15×$5 loss
         # gross_win = $250, gross_loss = $75 → PF ≈ 3.33 → no trip
         for _ in range(5):
@@ -551,9 +549,7 @@ class TestClearState:
         drawdown = await cb._redis.get(_KEY_LOSS_DRAWDOWN)
         assert drawdown is None
 
-    async def test_accuracy_needs_20_fresh_trades_after_clear(
-        self, cb: CircuitBreaker
-    ) -> None:
+    async def test_accuracy_needs_20_fresh_trades_after_clear(self, cb: CircuitBreaker) -> None:
         # Simulate a bad previous session, then clear and start fresh.
         # 19 trades in the new session (all losses) should NOT trip.
         for _ in range(12):

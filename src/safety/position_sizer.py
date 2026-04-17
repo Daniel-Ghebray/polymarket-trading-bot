@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ def _secs_until_midnight_utc() -> int:
     Used to set TTLs on daily counters so they always reset at UTC midnight
     rather than rolling 24h from when the key was created.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return 86400 - (now.hour * 3600 + now.minute * 60 + now.second)
 
 
