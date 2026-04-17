@@ -229,6 +229,27 @@ class CircuitBreaker:
         else:
             await self._redis.set(_KEY_LAT_CONSEC, "0")
 
+    async def clear_state(self) -> None:
+        """Delete all circuit breaker Redis keys for a clean session start.
+
+        Called once at paper trading startup — before any feeds connect or
+        trades are recorded — so every session begins with all breakers open
+        and no carry-over from a previous run.
+
+        Raises:
+            RedisUnavailableError: If Redis cannot be reached.
+        """
+        self._can_trade_cache = None
+        await self._redis.delete(
+            _KEY_STATUS, _KEY_TRIPPED_BY, _KEY_TRIPPED_AT,
+            _KEY_VEL_MINUTE, _KEY_VEL_HOUR, _KEY_VEL_RESET_AT,
+            _KEY_LOSS_HOURLY, _KEY_LOSS_DAILY, _KEY_LOSS_DRAWDOWN,
+            _KEY_LOSS_PEAK_EQUITY, _KEY_LOSS_CUMULATIVE, _KEY_LOSS_MANUAL,
+            _KEY_ACC_OUTCOMES, _KEY_ACC_MANUAL,
+            _KEY_LAT_CONSEC, _KEY_LAT_RESET_AT,
+        )
+        logger.info("Circuit breaker state cleared for new session")
+
     async def reset_breaker(self, breaker: str, reset_by: str = "cli") -> bool:
         """Manually reset a loss or accuracy breaker.
 
@@ -453,6 +474,10 @@ class CircuitBreaker:
         await self._redis.ltrim(_KEY_ACC_OUTCOMES, -self._settings.cb_accuracy_window, -1)
         outcomes = await self._redis.lrange(_KEY_ACC_OUTCOMES, 0, -1)
 
+        # Only evaluate once the full window is populated with current-session
+        # outcomes.  clear_state() wipes this list on every session start, so
+        # this guarantees at least cb_accuracy_window trades from THIS session
+        # before any trip can fire.
         if len(outcomes) >= self._settings.cb_accuracy_window:
             pnls = [float(v) for v in outcomes]
             gross_win  = sum(v for v in pnls if v > 0)

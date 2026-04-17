@@ -248,6 +248,14 @@ class PaperTradingEngine:
 
     async def _startup(self) -> None:
         """Register feeds with reconnection manager and send startup alert."""
+        # Clear all cb:* and pos:* Redis state so every session starts clean.
+        # This runs before any feed connects or trade is recorded, ensuring
+        # breakers start open and exposure starts at zero regardless of how
+        # the previous session ended.
+        await self._cb.clear_state()
+        await self._ps.clear_state()
+        logger.info("Session Redis state cleared", extra={"session_id": self._session_id})
+
         from src.safety.reconnection import FeedConfig
 
         async def _validate_binance() -> bool:

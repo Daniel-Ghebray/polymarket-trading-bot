@@ -313,6 +313,25 @@ class PositionSizer:
     # Exposure and P&L tracking
     # ------------------------------------------------------------------
 
+    async def clear_state(self) -> None:
+        """Delete all position sizer Redis keys for a clean session start.
+
+        Called once at paper trading startup so every session begins with
+        zero exposure, no daily P&L carry-over, and no stale alert sentinels.
+        Per-market exposure keys (pos:exposure:{id}) are not enumerable here
+        but become irrelevant once pos:exposure:total is reset to 0.
+
+        Raises:
+            RedisUnavailableError: If Redis cannot be reached.
+        """
+        await self._redis.delete(
+            "pos:exposure:total",
+            "pos:daily_pnl",
+            "pos:trade_count_today",
+            "pos:daily_loss_alerted",
+        )
+        logger.info("Position sizer state cleared for new session")
+
     async def record_open(self, market_id: str, size_usd: float) -> None:
         """Record a new open position in Redis.
 

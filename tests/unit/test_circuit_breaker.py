@@ -516,6 +516,62 @@ class TestGlobalState:
 
 
 # ===========================================================================
+# clear_state (session reset)
+# ===========================================================================
+
+
+class TestClearState:
+    async def test_clears_halted_status(self, cb: CircuitBreaker) -> None:
+        # Trip the breaker then clear — trading must be allowed again
+        for _ in range(11):
+            await cb.record_trade()
+        can_trade, _ = await cb.check_can_trade()
+        assert can_trade is False
+
+        await cb.clear_state()
+        can_trade, _ = await cb.check_can_trade()
+        assert can_trade is True
+
+    async def test_clears_loss_manual_flag(self, cb: CircuitBreaker) -> None:
+        await cb.record_outcome(pnl_usd=-101.0, won=False)
+        await cb.clear_state()
+        flag = await cb._redis.get(_KEY_LOSS_MANUAL)
+        assert flag is None
+
+    async def test_clears_accuracy_outcomes_list(self, cb: CircuitBreaker) -> None:
+        for _ in range(20):
+            await cb.record_outcome(pnl_usd=1.0, won=True)
+        await cb.clear_state()
+        length = await cb._redis.llen(_KEY_ACC_OUTCOMES)
+        assert length == 0
+
+    async def test_clears_loss_drawdown_keys(self, cb: CircuitBreaker) -> None:
+        await cb.record_outcome(pnl_usd=-50.0, won=False)
+        await cb.clear_state()
+        drawdown = await cb._redis.get(_KEY_LOSS_DRAWDOWN)
+        assert drawdown is None
+
+    async def test_accuracy_needs_20_fresh_trades_after_clear(
+        self, cb: CircuitBreaker
+    ) -> None:
+        # Simulate a bad previous session, then clear and start fresh.
+        # 19 trades in the new session (all losses) should NOT trip.
+        for _ in range(12):
+            await cb.record_outcome(pnl_usd=5.0, won=True)
+        for _ in range(8):
+            await cb.record_outcome(pnl_usd=-20.0, won=False)
+        can_trade, _ = await cb.check_can_trade()
+        assert can_trade is False  # tripped by bad session
+
+        await cb.clear_state()
+
+        for _ in range(19):
+            await cb.record_outcome(pnl_usd=-1.0, won=False)  # < 20 → no eval
+        can_trade, _ = await cb.check_can_trade()
+        assert can_trade is True  # window not full yet
+
+
+# ===========================================================================
 # Idempotency (duplicate-trip guard)
 # ===========================================================================
 
