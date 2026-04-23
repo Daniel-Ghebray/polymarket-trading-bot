@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     min_position_usd: float = 2.00  # Skip trades below $2 (gas cost protection)
 
     # === Edge Detection ===
-    min_edge_threshold: float = 0.05  # 5% minimum edge to trade
+    min_edge_threshold: float = 0.10  # 10% minimum edge to trade (raised from 5% per Rec 2)
     max_signal_age_ms: int = 200  # Discard signals older than 200ms
     max_slippage_pct: float = 0.005  # 0.5% max acceptable slippage
 
@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     ps_high_confidence_edge: float = 0.15  # 15%+ edge → full size
     ps_medium_confidence_edge: float = 0.10  # 10-15% edge → half size
     ps_low_confidence_edge: float = 0.05  # 5-10% edge → quarter size
-    ps_min_edge_threshold: float = 0.05  # Below 5% → no trade
+    ps_min_edge_threshold: float = 0.10  # Below 10% → no trade (raised from 5% per Rec 2)
 
     # Confidence multipliers
     ps_high_confidence_mult: float = 1.0
@@ -93,7 +93,7 @@ class Settings(BaseSettings):
     cb_velocity_reset_seconds: int = 900  # 15 min auto-reset
     cb_loss_hourly_pct: float = 0.10  # Paper: 10% ($500/hr on $5k) — loosened for paper testing
     cb_loss_daily_pct: float = 0.15  # Paper: 15% ($750/day on $5k)
-    cb_loss_total_pct: float = 0.25  # Paper: 25% ($1250 drawdown on $5k)
+    cb_loss_total_pct: float = 0.50  # Paper: 50% ($2500 drawdown on $5k) — tighten for live
     cb_accuracy_min_profit_factor: float = 0.5  # Trip if gross_win / gross_loss < this
     cb_accuracy_window: int = 50
     cb_latency_ms: float = 500.0
@@ -170,6 +170,7 @@ class Settings(BaseSettings):
     pt_trade_alert_enabled: bool = True  # Telegram per-trade alerts
     pt_daily_summary_enabled: bool = True  # Daily summary at midnight UTC
     pt_max_concurrent_positions: int = 10  # Max open positions at once
+    pt_blackout_hours_utc: list[int] = [7, 8, 9, 10]  # Skip signals during these UTC hours (Rec 1)
 
     # === Order State Management (Concern 8) ===
     os_confirmation_poll_interval_s: float = 2.0  # Poll every 2s for confirmation

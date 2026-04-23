@@ -469,12 +469,13 @@ class PaperTradingEngine:
         returning so callers do not need to log separately.
 
         Check order:
-          a. Circuit breaker
-          b. Edge threshold
-          c. Duplicate order
-          d. Position sizing
-          e. Rate limiter
-          f. Concurrent position cap
+          a. Trading blackout hours
+          b. Circuit breaker
+          c. Edge threshold
+          d. Duplicate order
+          e. Position sizing
+          f. Rate limiter
+          g. Concurrent position cap
 
         Args:
             signal: Edge signal to evaluate.
@@ -518,19 +519,28 @@ class PaperTradingEngine:
             logger.debug("Signal skipped: %s — %s", reason, details)
             return False, reason
 
-        # a. Circuit breaker
+        # a. Trading blackout hours (UTC) — skip loss-making time windows (Rec 1)
+        current_hour_utc = datetime.now(UTC).hour
+        if current_hour_utc in self._settings.pt_blackout_hours_utc:
+            blackout = self._settings.pt_blackout_hours_utc
+            return await _skip(
+                "blackout_hour",
+                f"UTC hour {current_hour_utc:02d}:xx is in blackout window {blackout}",
+            )
+
+        # b. Circuit breaker
         can_trade, cb_reason = await self._cb.check_can_trade()
         if not can_trade:
             return await _skip("circuit_breaker_halted", cb_reason or "Circuit breaker HALTED")
 
-        # b. Edge threshold (redundant guard — signals already filtered above)
+        # c. Edge threshold (redundant guard — signals already filtered above)
         if signal.edge_size < self._settings.min_edge_threshold:
             return await _skip(
                 "edge_below_threshold",
                 f"Edge {signal.edge_size:.1%} < minimum {self._settings.min_edge_threshold:.1%}",
             )
 
-        # c. Duplicate position check — use in-memory active_positions, not Redis.
+        # d. Duplicate position check — use in-memory active_positions, not Redis.
         # OrderManager.check_duplicate relies on a dup key that is deleted when
         # an order reaches TERMINAL_STATE (including FILLED). Paper orders reach
         # FILLED in ~200ms, so the Redis key vanishes long before the 5-minute
@@ -546,7 +556,7 @@ class PaperTradingEngine:
                 f"Position {existing.order_id} already open on {spec.market_id}",
             )
 
-        # d. Position sizing
+        # e. Position sizing
         size_result = await self._ps.calculate_position_size(
             edge=signal.edge_size,
             entry_price=entry_price,
@@ -555,12 +565,12 @@ class PaperTradingEngine:
         if not size_result.allowed or size_result.shares == 0:
             return await _skip(size_result.cap_reason, size_result.reasoning)
 
-        # e. Rate limiter
+        # f. Rate limiter
         rl_result = await self._rl.acquire("polymarket", "orders")
         if not rl_result.allowed:
             return await _skip("rate_limited", "No rate-limit slot available for polymarket/orders")
 
-        # f. Concurrent position cap
+        # g. Concurrent position cap
         if len(self._active_positions) >= self._settings.pt_max_concurrent_positions:
             return await _skip(
                 "exposure_limit",
