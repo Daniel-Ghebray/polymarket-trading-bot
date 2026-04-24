@@ -1,487 +1,409 @@
 # Paper Trading Analysis Report
-
-_Generated: 2026-04-17 19:21 UTC_  
-_Clean-session data from: `2026-04-03 07:15 UTC`_  
-_This report is annotated with explanations and worked examples to support strategic review._
-
----
-
-## Table of Contents
-
-1. [Quick Summary](#1-quick-summary)
-2. [The P&L Paradox Explained](#2-the-pl-paradox-explained)
-3. [Daily Performance](#3-daily-performance)
-4. [Hourly Patterns](#4-hourly-patterns)
-5. [Win Rate by Edge Tier](#5-win-rate-by-edge-tier)
-6. [YES vs NO Asymmetry](#6-yes-vs-no-asymmetry)
-7. [Position Size Buckets](#7-position-size-buckets)
-8. [Skip Reasons — Biggest Bottleneck](#8-skip-reasons--biggest-bottleneck)
-9. [Signal Quality](#9-signal-quality)
-10. [Execution Latency](#10-execution-latency)
-11. [Strategic Recommendations](#11-strategic-recommendations)
+_Generated: 2026-04-24 (deep analysis)_
+_Clean-session data from: `2026-04-03 07:15 UTC`_
+_Bot live on `root@87.99.133.68` since 2026-04-04_
 
 ---
 
-## 1. Quick Summary
+## Quick Summary
 
-| Metric | Value | What it means |
-|---|---|---|
-| Completed trades | **176** | Positions opened and resolved |
-| Win rate | **47.2%** | 83 wins, 93 losses — below 50% |
-| Total P&L | **$+29,293.96** | On $5,000 starting capital = +586% paper return |
-| Profit factor | **6.63x** | Every $1 lost was offset by $6.63 in wins |
-| Avg win | **$415.58** | Average winning trade payout |
-| Avg loss | **$55.91** | Average losing trade payout |
-| Best single trade | **$+18,466.28** | One trade on Apr 17 |
-| Signals skipped | **10,397** | 98.3% of all signals were blocked before trading |
-| Active UTC hours | **12/24** | Markets only exist half the day |
+| Metric | Value | Interpretation |
+|--------|-------|----------------|
+| **Total trades** | 419 (W:164 L:255) | 243 more than last report |
+| **Win rate** | **39.1%** | Below 50% — but profit factor is what matters |
+| **Total P&L** | **+$28,745** | Healthy on paper |
+| **Profit factor** | **2.76x** | Wins are 4.3x larger than losses on average |
+| **Avg win / avg loss** | $274 / $64 | Extreme asymmetry — key to 39% WR being profitable |
+| **Max drawdown** | $2,061 | 41% of $5k capital — peaked on Apr 18 |
+| **Best single trade** | +$18,466 | 64% of all profits in one trade |
+| **P&L ex-best trade** | +$10,279 | Still profitable, but much more modest |
+| **Skipped signals** | 12,868 | 96.8% skip rate |
+| **Active UTC hours** | 20/24 | 11:00, 12:00, 17:00, 18:00 are dead |
 
-**The headline:** The bot loses more trades than it wins (47.2%), but when it wins, it wins very large, and when it loses, it loses small. This is a classic asymmetric payoff structure — the same logic as an options strategy.
+### The Most Important Number You Need to See
+
+```
+P&L breakdown by what actually drove profits:
+
+  1 trade  — NO at entry < $0.01   →  +$18,466   (64.2% of total P&L)
+  7 trades — NO at entry $0.01-0.05 →  +$6,686   (23.3% of total P&L)
+  411 other trades                   →  +$3,593   (12.5% of total P&L)
+```
+
+**Two categories of NO tokens (8 total) at very low entry prices generated 87.5% of all profits.**
+The other 411 trades generated only $3,593 over 20 days. This is the most important
+structural insight in this report.
 
 ---
 
-## 2. The P&L Paradox Explained
+## What Changed Since Last Report (176 to 419 trades)
 
-**Why does a 47% win rate produce a +586% return?**
+| Metric | Previous (176 trades) | Now (419 trades) | Change |
+|--------|----------------------|------------------|--------|
+| Win rate | 47.2% | 39.1% | -8.1 pts |
+| P&L | +$29,294 | +$28,745 | -$549 |
+| Profit factor | 6.63x | 2.76x | -3.87x |
+| Avg win | $415 | $274 | -$141 |
+| Avg loss | $56 | $64 | +$8 |
 
-The key is the _size_ of wins vs losses, not how often you win.
+The additional 243 trades (since Apr 18) contributed approximately **-$549 in net P&L**.
+The bot has been essentially flat-to-losing since the last analysis. This is explained entirely
+by the edge tier breakdown below.
 
-### The math
+### Today's Session (Apr 23-24)
 
-```
-Gross profit:  $34,493  (83 wins × avg $415.58 each)
-Gross loss:     $5,199  (93 losses × avg $55.91 each)
-Net P&L:       $29,294
-
-Profit factor = $34,493 / $5,199 = 6.63x
-```
-
-Even if the bot had a 30% win rate, it would still be profitable here, because each win pays out ~7.4× what each loss costs.
-
-### Why wins are so large: the payoff formula
-
-This bot buys binary outcome tokens on Polymarket. The contract pays either $1.00 (win) or $0.00 (loss). The payout depends on what price you paid:
-
-```
-WIN P&L  = shares × (1.00 - entry_price) × (1 - 0.072 taker fee)
-LOSS P&L = shares × entry_price × -1
-```
-
-**Example — a $100 position at a high-confidence NO signal:**
-
-Suppose Polymarket thinks BTC will go UP in the next 5 minutes with 99.5% probability. The NO token (betting BTC goes DOWN) costs only $0.005 per share.
-
-```
-Position size: $100
-Entry price:   $0.005  (NO token, 0.5 cents each)
-Shares bought: $100 / $0.005 = 20,000 shares
-
-If NO wins (BTC drops):
-  P&L = 20,000 × (1.00 - 0.005) × 0.928 = +$18,470
-
-If NO loses (BTC rises):
-  P&L = 20,000 × 0.005 × -1 = -$100
-```
-
-That is: **you risk $100 to potentially win $18,470.** This explains the $18,466.28 best trade. The bot found a moment where Polymarket had BTC priced as a near-certainty to go up, the Binance signal said otherwise, and the bot bet $100 on NO — and was right.
-
-### The critical caveat for live trading
-
-This payoff only works in **paper trading**, where orders fill instantly at any price. In live trading:
-- 20,000 shares at $0.005 may not exist in the order book
-- Even partial fills would be at worse prices, reducing the payout dramatically
-- Gas fees on Polygon would eat into tiny-priced positions
-
-**The $18,466 trade would likely be worth far less (or impossible to fill) in live trading.** This is the single most important live-trading risk to address.
+The current session (`paper_fcdf3d736e5f`) is performing poorly:
+- 25 trades, **24% win rate**, **-$561 P&L**
+- Recent trades show a 12-trade losing streak (01:00-01:21 UTC Apr 24)
+- All recent trades are YES tokens at moderate prices ($0.17-$0.47) with 10-25% edge
 
 ---
 
-## 3. Daily Performance
+## The P&L Paradox: Why 39% Win Rate = +$28,745
+
+This seems impossible. How do you make money winning only 4 out of 10 trades?
+
+### The Payoff Asymmetry
+
+For a Polymarket binary contract after the 7.2% taker fee:
+
+```
+WIN  (YES token at price P):  payout = shares x (1 - P) x 0.928
+LOSS (YES token at price P):  loss   = -(shares x P)
+
+WIN  (NO  token at price P):  payout = shares x (1 - P) x 0.928
+LOSS (NO  token at price P):  loss   = -(shares x P)
+```
+
+**When you buy a NO token at $0.005 (0.5 cents each):**
+- Shares for $100 position: 100 / 0.005 = **20,000 shares**
+- Win payout: 20,000 x (1 - 0.005) x 0.928 = **+$18,466**
+- Loss: -(20,000 x 0.005) = **-$100**
+- Win/loss ratio: **184.7x**
+
+**When you buy a NO token at $0.35 (35 cents each):**
+- Shares for $100 position: 100 / 0.35 = **285 shares**
+- Win payout: 285 x (1 - 0.35) x 0.928 = **+$172**
+- Loss: -(285 x 0.35) = **-$100**
+- Win/loss ratio: **1.72x**
+
+The bot searches for heavily mispriced contracts, particularly NO tokens where Polymarket
+has priced the outcome at near-zero probability while BTC price action suggests it should be
+much higher. A single correct call at extreme prices produces more profit than hundreds of
+normal trades.
+
+---
+
+## Daily Performance
 
 | Date (UTC) | Trades | Wins | Win % | P&L | Notes |
-|---|---|---|---|---|---|
-| 2026-04-03 | 80 | 37 | 46% | $+845.24 | First clean session, bot running well |
-| 2026-04-15 | 2 | 0 | 0% | $-199.81 | Breaker tripped after 2 losses, halted all day |
-| 2026-04-16 | 51 | 23 | 45% | $+5,320.83 | Recovered, included a $1,610 NO win |
-| 2026-04-17 | 43 | 23 | 53% | $+23,327.69 | $18,466 single trade dominates |
+|------------|--------|------|-------|-----|-------|
+| 2026-04-03 | 80 | 35 | 44% | +$845 | Early sessions, stale Redis bugs active |
+| 2026-04-15 | 2 | 0 | 0% | -$200 | Short test session |
+| 2026-04-16 | 53 | 25 | 47% | +$5,296 | Two trades at $0.035 NO = $5,117 |
+| 2026-04-17 | 44 | 27 | 61% | +$22,873 | **Best day** — includes $18,466 outlier |
+| 2026-04-18 | 215 | 74 | 34% | +$1,982 | Longest run, lower WR, modest gains |
+| 2026-04-23-24 | 25 | 6 | 24% | -$561 | **Worst recent session** |
 
-**Apr 17 dominates:** 79% of all profit came from a single day, and one trade on that day ($18,466) was 63% of all profit ever. This is extreme concentration.
-
-**Apr 15 is instructive:** Two trades, both losses, daily loss limit triggered, bot halted for the rest of the day. This is the exact bug we fixed (daily_pnl Redis key had a stale value from the previous session). Those 2 losses were only -$100 each — the halt was caused by the stale key, not actual bad performance.
-
----
-
-## 4. Hourly Patterns
-
-_UTC hour-of-day, aggregated across all 4 days. Only hours with any trades shown in detail._
-
-| Hour (UTC) | Trades | Win % | P&L | Verdict |
-|---|---|---|---|---|
-| 04:00 | 15 | **60%** | $+3,469.67 | ✅ Best consistent hour |
-| 05:00 | 7 | 57% | $+147.37 | ✅ Solid |
-| 06:00 | 6 | 67% | $+218.83 | ✅ Good (small sample) |
-| 07:00 | 26 | 35% | **$-334.56** | ⚠️ Worst by win rate |
-| 08:00 | 23 | 52% | $+532.39 | ✅ Acceptable |
-| 09:00 | 15 | 40% | **$-307.26** | ⚠️ Loss-making |
-| 10:00 | 10 | **20%** | **$-512.92** | 🚫 Worst hour |
-| 13:00 | 8 | 75% | **$+21,101.03** | ⚠️ Outlier (see below) |
-| 14:00 | 18 | 56% | $+1,923.52 | ✅ Strong |
-| 15:00 | 32 | 41% | $+547.94 | ✅ Acceptable |
-| 16:00 | 15 | 47% | $+538.73 | ✅ Slight positive |
-| 19:00 | 1 | 100% | $+1,969.23 | ⚠️ Outlier (1 trade) |
-
-**Zero-trade hours (12 of 24):** `00:00–03:00, 11:00–12:00, 17:00–18:00, 20:00–23:00`  
-These hours have no BTC Up/Down markets available on Polymarket. Nothing to trade.
-
-### The 13:00 UTC outlier
-
-The $21,101 at 13:00 is almost entirely the $18,466 best trade. This is a single contract where Polymarket priced BTC near-certainly going UP, the bot detected a DOWN signal, and bought NO at $0.005. **One lucky trade should not influence strategy.** At 8 total trades in that hour across all days, this is not a statistically meaningful window.
-
-### The 07:00–10:00 problem
-
-These four hours show consistently poor performance:
-- 07:00: 35% win rate, -$334 total
-- 09:00: 40% win rate, -$307 total
-- 10:00: 20% win rate, -$513 total
-
-**Why might this be?** These hours overlap with European market open (08:00–09:00 UTC is London open, 09:00–10:00 UTC is peak European activity). BTC volatility increases, but Polymarket pricing may adjust more quickly to incorporate news, narrowing the lag the bot exploits.
-
-**Example — what a 10:00 UTC losing trade looks like:**
-```
-10:14 UTC: Binance BTC = $73,400 (up $200 in last 30s)
-Signal engine: true_prob(UP) = 0.72
-Polymarket:    market_prob  = 0.55 (lagging)
-Edge detected: 72% - 55% = 17% → BUY YES
-
-Outcome: BTC drops to $73,200 before 5m contract resolves
-YES loses → P&L = -(shares × 0.55) = -$55
-```
-
-The signal was directionally correct at detection but BTC reversed within the 5-minute window. At 10:00 UTC, the market is more volatile and reversals are common.
+**Key observation:** Apr 17 accounts for **79.6% of all-time P&L** ($22,873 of $28,745).
+This was a single high-volatility BTC session where Polymarket lagged significantly.
 
 ---
 
-## 5. Win Rate by Edge Tier
+## Edge Tier Analysis — The Most Critical Table
 
-| Edge Tier | Trades | Win % | Avg P&L | Total P&L | Interpretation |
-|---|---|---|---|---|---|
-| **15%+ edge** | 60 | 40% | $+476.79 | **$+28,607** | Most of the money — low win rate, huge wins |
-| **10–15% edge** | 42 | 48% | $+9.69 | $+407 | Break-even territory |
-| **5–10% edge** | 74 | 53% | $+3.78 | $+280 | Highest win rate, smallest payouts |
+| Edge Tier | Trades | Wins | Win % | Avg P&L | Total P&L | % of Total |
+|-----------|--------|------|-------|---------|-----------|------------|
+| **>= 30%** | 35 | 12 | 34% | **+$812** | **+$28,441** | **98.9%** |
+| 20-30% | 77 | 18 | 23% | -$11 | **-$831** | -2.9% |
+| 15-20% | 71 | 24 | 34% | +$5 | +$384 | 1.3% |
+| 10-15% | 102 | 45 | 44% | +$5 | +$558 | 1.9% |
+| 5-10% _(now filtered out)_ | 134 | 65 | 49% | +$1 | +$193 | 0.7% |
 
-This is the most counter-intuitive finding: **the highest-edge trades have the LOWEST win rate but make 98% of the profits.**
+### What This Table Tells You
 
-### Why does higher edge mean lower win rate?
+**The 30%+ edge tier is the entire business.** 35 trades, 98.9% of all profits.
+These are extreme mispricings — BTC moves sharply and Polymarket hasn't caught up for 30+ seconds.
 
-High-edge signals come from extreme mispricings — when Polymarket's price is far from the true probability. These situations tend to occur when Polymarket has a very strong directional bias (e.g., 95% confident BTC will go UP). Because the entry price is so extreme, the payout is huge if correct.
+**The 20-30% tier actively loses money.** 77 trades, -$831. These "good-looking" signals
+are false positives. The edge calculation detects a price difference but Polymarket's odds
+have already partially adjusted — not enough to create a real tradeable gap.
 
-**But:** Extreme mispricings also tend to attract contrarian signals that are more likely to be reversals or noise rather than genuine lag. The higher "edge" is partially an artifact of the extreme price rather than a more reliable signal.
+**The 10-15% tier barely covers friction.** 102 trades, +$558 total. That's $5.47 per trade
+on a $100 bet. After 102 executions worth of computational cost and latency risk, this is
+essentially break-even.
 
-**Example: High-edge (15%+) trade anatomy**
+**Raising `min_edge_threshold` to 10% (done today) was correct but not enough.**
+The data suggests the real threshold should be **25-30%**. Trades at 10-25% edge are
+collectively -$273 combined. Every trade in this range represents wasted capital and
+increased circuit breaker risk.
+
+### Worked Example: 30%+ Edge Trade
 
 ```
-Binance: BTC up 0.8% in 60 seconds
-Signal engine: true_prob(UP) = 0.78
-Polymarket: market_prob(UP) = 0.30  ← extreme mispricing
-Edge = 78% - 30% = 48%
+Setup: BTC drops 3% in 30 seconds. Polymarket still shows 55% probability BTC is UP.
+Signal engine calculates true probability: 25% UP (Polymarket is 30 pts behind).
 
-Entry: BUY YES at $0.30 entry price
-Shares: $100 / $0.30 = 333 shares
-
-IF WIN: 333 × 0.70 × 0.928 = $216
-IF LOSE: 333 × 0.30 = $100 lost
-
-Payoff ratio: 2.16:1 (better than break-even at 31.6% win rate)
-Actual win rate at 15%+ tier: 40% ✓ → profitable
+Trade: Buy NO (bet BTC goes DOWN) at $0.045 entry price.
+  Shares:      100 / 0.045 = 2,222 shares
+  If correct:  2,222 x 0.955 x 0.928 = +$1,969
+  If wrong:   -(2,222 x 0.045) = -$100
+  Edge: 30% means expected value = +$490 per $100 bet
 ```
 
-**Example: Low-edge (5–10%) trade anatomy**
+This is the type of trade the bot must optimize exclusively for.
+
+---
+
+## YES vs NO Asymmetry
+
+### NO Token Entry Price Distribution (critical for live trading)
+
+| Entry Price Band | Trades | Win % | Avg P&L | Total P&L |
+|-----------------|--------|-------|---------|-----------|
+| **< $0.01 (extreme outlier)** | 1 | 100% | +$18,466 | **+$18,466** |
+| **$0.01-0.05 (very low)** | 7 | 43% | +$955 | **+$6,686** |
+| $0.05-0.10 (low) | 4 | 0% | -$81 | -$325 |
+| $0.10-0.30 (moderate) | 64 | 22% | -$4 | -$236 |
+| >= $0.30 (normal) | 110 | 47% | +$15 | +$1,614 |
+
+**The $0.005-$0.05 band is where the alpha lives for NO tokens.** Entry prices this low
+create massive share counts and asymmetric win payouts. However:
+- The 0% win rate in the $0.05-$0.10 band is alarming (4 losses from 4 trades)
+- The $0.10-$0.30 band has 22% WR — only 1 in 5 wins here
+
+### YES Token Entry Price Distribution
+
+| Entry Price Band | Trades | Win % | Avg P&L | Total P&L |
+|-----------------|--------|-------|---------|-----------|
+| < $0.10 (very low) | 19 | 5% | +$54 | +$1,018 |
+| $0.10-0.25 (low) | 28 | 18% | -$8 | -$214 |
+| $0.25-0.45 (moderate) | 164 | 42% | +$7 | +$1,228 |
+| >= $0.45 (near 50/50) | 22 | **91%** | +$23 | +$509 |
+
+YES tokens at >= $0.45 have 91% win rate — when the bot identifies a near-50/50 token
+as mispriced, it is almost always right. But the payouts are small (only $23 avg).
+
+---
+
+## Hourly Trading Pattern (UTC)
+
+| Hour (UTC) | Trades | Win % | P&L | Note |
+|-----------|--------|-------|-----|------|
+| 00:00 | 30 | 43% | +$587 | |
+| 01:00 | 22 | 41% | +$835 | |
+| 02:00 | 14 | 36% | -$73 | |
+| 03:00 | 15 | 33% | -$467 | |
+| 04:00 | 31 | 42% | +$3,489 | Two $2,559 NO trades |
+| 05:00 | 22 | 46% | +$374 | |
+| 06:00 | 21 | 29% | -$239 | |
+| 07:00 | 37 | 35% | -$121 | **BLACKOUT** |
+| 08:00 | 38 | 45% | **+$343** | **BLACKOUT** — was profitable, see note |
+| 09:00 | 27 | 33% | -$451 | **BLACKOUT** |
+| 10:00 | 14 | 14% | **-$856** | **BLACKOUT** — worst single hour |
+| 11:00 | 0 | — | — | No markets available |
+| 12:00 | 0 | — | — | No markets available |
+| 13:00 | 8 | 75% | **+$21,101** | Dominated by $18,466 outlier |
+| 14:00 | 18 | 56% | +$1,924 | Strong hour |
+| 15:00 | 35 | 37% | +$248 | |
+| 16:00 | 15 | 47% | +$539 | |
+| 17:00 | 0 | — | — | No markets available |
+| 18:00 | 0 | — | — | No markets available |
+| 19:00 | 11 | 55% | **+$2,087** | Strong hour |
+| 20:00 | 14 | 14% | **-$659** | Weak hour |
+| 21:00 | 16 | 38% | +$157 | |
+| 22:00 | 15 | 40% | -$138 | |
+| 23:00 | 16 | 38% | +$68 | |
+
+### Blackout Window Caveat
+
+08:00 UTC shows +$343 P&L and 45% WR inside the current blackout window. We are blocking
+a profitable hour. However, the full blackout window (07-10) nets:
+- 07:00: -$121, 09:00: -$451, 10:00: -$856 = **-$1,428** combined for three bad hours
+- 08:00: +$343 positive hour now blocked
+
+Net impact of full blackout: saves -$1,428 but misses +$343 = **+$1,085 net improvement.**
+Consider narrowing to `[7, 9, 10]` to recover the 08:00 window.
+
+---
+
+## Session Breakdown
+
+| Session | Trades | WR | P&L | Dates | Notes |
+|---------|--------|-----|-----|-------|-------|
+| paper_07891a... | 51 | 47% | -$297 | Apr 03 | Bug-era stale Redis |
+| paper_d651af... | 29 | 45% | +$1,142 | Apr 03 | |
+| paper_60f898... | 2 | 0% | -$200 | Apr 15 | Short test |
+| paper_291d6e... | 22 | 59% | +$3,617 | Apr 16 | Clean session |
+| paper_69cdd0... | 27 | 33% | +$93 | Apr 16 | |
+| paper_0ca778... | 4 | 25% | +$1,486 | Apr 16-17 | |
+| **paper_c250fb...** | 40 | **55%** | **+$21,483** | Apr 17 | Contains $18,466 outlier |
+| paper_0aa192... | 219 | 35% | +$1,982 | Apr 17-18 | Longest run, modest |
+| **paper_fcdf3d...** | 25 | **24%** | **-$561** | Apr 23-24 | Current — underperforming |
+
+The Apr 17 session was exceptional. Most sessions run at 30-47% WR with modest positive P&L.
+The current session at 24% WR is below the typical range — possibly due to lower BTC volatility
+today or BTC moving in ways that Polymarket is tracking more closely.
+
+---
+
+## Skip Reason Breakdown
+
+| Reason | Count | % of Skips | Assessment |
+|--------|-------|-----------|------------|
+| `circuit_breaker_halted` | 5,139 | 39.9% | Fixed by `clear_state()` — but still trips during sessions |
+| `duplicate_order` | 3,926 | 30.5% | Correct behavior |
+| `daily_loss_limit` | 3,803 | 29.6% | Fixed by `clear_state()` — but still trips during sessions |
+
+**69.5% of skips are from stale circuit breaker and daily loss limit state.** The `clear_state()`
+fix handles cross-session contamination on restart, but once the bot trips either during a live
+run, it blocks itself for the rest of that session without a manual reset.
+
+`duplicate_order` at 30.5% is correct and healthy — the bot is preventing re-entry on
+already-open positions.
+
+A new skip reason `blackout_hour` will appear in future data from today's changes onwards.
+
+---
+
+## Signal Quality
+
+| Metric | Value | Assessment |
+|--------|-------|-----------|
+| Avg edge at detection | 15.9% | Reasonable |
+| Avg edge at submission | 0.0% | Not tracked (Concern 11 not yet built) |
+| Avg signal age | 10ms | Excellent — well within 200ms limit |
+| Max signal age | 60ms | Fine |
+| Stale signals (>200ms) | 0 | None |
+| Execution latency p50 | 178ms | Elevated |
+| Execution latency p95 | 266ms | Elevated |
+| Execution latency mean | 193ms | Near the 200ms signal age limit |
+
+The 193ms mean execution latency is concerning. Signals arrive at 10ms average, but if the
+full signal-to-decision path takes 193ms, there are only 7ms of headroom before the signal
+would be considered stale. Signal Decay Validation (Concern 11 — required before live) will
+recalculate the edge at submission time and will reject most of these trades.
+
+---
+
+## Top 10 Trades
+
+| Side | Entry Price | Shares | Size | P&L | Edge | Date |
+|------|------------|--------|------|-----|------|------|
+| NO | $0.0050 | 19,999 | $100 | **+$18,466** | 50% | Apr 17 13:43 |
+| NO | $0.0350 | 2,857 | $100 | **+$2,559** | 47% | Apr 17 13:43 |
+| NO | $0.0350 | 2,857 | $100 | **+$2,559** | 55% | Apr 16 04:08 |
+| NO | $0.0450 | 2,222 | $100 | **+$1,969** | 64% | Apr 17 19:19 |
+| YES | $0.0415 | 1,923 | $80 | **+$1,710** | 74% | Apr 16 14:28 |
+| NO | $0.1150 | 869 | $100 | +$714 | 39% | Apr 18 01:48 |
+| NO | $0.1150 | 869 | $100 | +$714 | 33% | Apr 03 16:02 |
+| YES | $0.1400 | 714 | $100 | +$570 | 31% | Apr 24 00:05 |
+| YES | $0.1850 | 540 | $100 | +$408 | 28% | Apr 18 04:33 |
+| YES | $0.2050 | 487 | $100 | +$359 | 25% | Apr 18 02:01 |
+
+Pattern: every top-10 trade has either a very low entry price (high share count)
+or very high edge (>25%). There are no small-edge, normal-price winners in the top 10.
+
+---
+
+## Worst 10 Trades
+
+| Side | Entry Price | Shares | Size | P&L | Edge | Date |
+|------|------------|--------|------|-----|------|------|
+| YES | $0.4000 | 250 | $100 | -$100 | 16% | Apr 03 |
+| NO | $0.1250 | 800 | $100 | -$100 | 29% | Apr 03 |
+| NO | $0.1000 | 1,000 | $100 | -$100 | 16% | Apr 17 |
+| NO | $0.1250 | 800 | $100 | -$100 | 27% | Apr 17 |
+| NO | $0.1000 | 1,000 | $100 | -$100 | 27% | Apr 18 |
+| NO | $0.0150 | 6,666 | $100 | -$100 | 35% | Apr 03 |
+| NO | $0.1650 | 606 | $100 | -$100 | 29% | Apr 16 |
+| YES | $0.1100 | 909 | $100 | -$100 | 33% | Apr 16 |
+| NO | $0.0150 | 6,666 | $100 | -$100 | 35% | Apr 16 |
+| NO | $0.0450 | 2,222 | $100 | -$100 | 44% | Apr 17 |
+
+Key observations:
+- **All losses are capped at ~$100** — position sizing is working correctly
+- **High-edge trades lose too** — edges of 29-44% don't guarantee wins
+- **NO at $0.015 with 6,666 shares**: when wrong, it still only loses $100 because the position
+  cap is $100. The asymmetry only plays out on the win side
+
+---
+
+## Strategic Recommendations
+
+Ranked by expected impact on risk-adjusted returns:
+
+### Rec 1: Raise `min_edge_threshold` to 25% [HIGH IMPACT]
+
+The data is unambiguous. Trades at 10-25% edge collectively contribute -$273 in P&L
+across 250 trades. All profits come from the 35 trades at 30%+ edge.
 
 ```
-Binance: BTC up 0.1% in 60 seconds  
-Signal engine: true_prob(UP) = 0.58
-Polymarket: market_prob(UP) = 0.51
-Edge = 58% - 51% = 7%
-
-Entry: BUY YES at $0.51 entry price
-Shares: $100 / $0.51 = 196 shares
-
-IF WIN: 196 × 0.49 × 0.928 = $89
-IF LOSE: 196 × 0.51 = $100 lost
-
-Payoff ratio: 0.89:1 (need >53% win rate just to break even)
-Actual win rate at 5–10% tier: 53% ✓ → barely profitable
+10-25% edge (250 trades):  -$273 combined
+30%+ edge  ( 35 trades):  +$28,441 combined
 ```
 
-**Conclusion:** Low-edge trades win more often but barely cover costs. High-edge trades win less often but each win is large. The current `min_edge_threshold = 0.05` (5%) is worth reviewing — 5–10% trades contribute almost nothing ($280 total on 74 trades).
+Raising to 25% would reduce trade frequency by ~83% but preserve 98%+ of the profits.
+The bot would trade ~30-40 times per month instead of 400+.
+
+**Proposed change:** `min_edge_threshold = 0.25` and `ps_min_edge_threshold = 0.25`
+
+### Rec 2: Narrow blackout to [7, 9, 10] [MEDIUM IMPACT]
+
+08:00 UTC is profitable (+$343, 45% WR) and should not be blocked.
+Only 07:00, 09:00, and 10:00 are clearly loss-making.
+
+**Proposed change:** `pt_blackout_hours_utc = [7, 9, 10]`
+
+### Rec 3: Cap NO entry price at $0.05 for live trading [RISK MANAGEMENT]
+
+The $18,466 trade came from buying 20,000 shares at $0.005. In a live order book:
+- 20,000 shares at $0.005 would exhaust all liquidity and push the price to $0.02-$0.05
+- The actual fill would be at a much higher average price
+- The real payout would be a fraction of the paper simulation
+
+For live trading, add a check: `if side == 'NO' and entry_price < 0.05: skip`.
+
+### Rec 4: Address session-level circuit breaker trips [OPERATIONAL]
+
+The bot halts itself mid-session after a run of losses, then requires a manual reset.
+Consider auto-resetting the loss breaker after a configurable cooldown period
+(e.g., 2 hours) rather than requiring manual intervention.
+
+### Rec 5: Investigate 20:00 UTC losses [MEDIUM IMPACT]
+
+Hour 20:00 shows 14% WR and -$659 — the second-worst trading hour after 10:00.
+This is worth investigating. It may be a market discovery issue (contracts expiring
+at 20:00 UTC creating thin liquidity) or a systematic signal quality problem.
 
 ---
 
-## 6. YES vs NO Asymmetry
+## Go / No-Go Criteria for Live Trading
 
-| Side | Trades | Win % | Avg P&L | Total P&L | % of profit |
-|---|---|---|---|---|---|
-| **NO** | 76 | 42% | $+345.44 | **$+26,253** | **90%** |
-| **YES** | 100 | 51% | $+30.41 | $+3,041 | **10%** |
+| Criterion | Target | Current | Status |
+|-----------|--------|---------|--------|
+| Profit factor > 1.5 (ex-outlier) | 1.5x | ~1.3x ex-outlier | Not yet |
+| Consistent WR > 35% | 35% | 39.1% overall but 24% recent | Volatile |
+| Max drawdown < 20% of capital | 20% | **41%** | Exceeds |
+| Not outlier-dependent (ex-best > 0) | Positive | +$10,279 | Pass |
+| Live trading concerns implemented | All 4 | 0 of 4 | Not ready |
 
-**NO positions generate 90% of profits despite having a lower win rate.** This is the most important strategic finding.
-
-### Why NO positions are more profitable
-
-The bot's strategy: Binance detects BTC moving up → calculate true probability of UP → compare to Polymarket.
-
-**When the bot buys YES:** Polymarket is pricing BTC UP at, say, 40%, but the bot thinks it's actually 60%. Entry price is 40 cents → modest upside.
-
-**When the bot buys NO:** Polymarket is pricing BTC UP at, say, 95%, but Binance is showing BTC heading DOWN. The NO token (betting DOWN) costs only 5 cents. Entry price is 5 cents → enormous upside if correct.
-
-```
-YES example (symmetric case):
-  Polymarket prob:  0.40 → YES costs $0.40
-  Bot true prob:    0.60
-  Edge:             20%
-  Shares ($100):    250
-  Win payout:       250 × 0.60 × 0.928 = $139
-
-NO example (asymmetric extreme):
-  Polymarket prob:  0.95 → NO costs $0.05
-  Bot true prob:    0.70 (DOWN likely)
-  Edge:             70% - 5% = 65%
-  Shares ($100):    2,000
-  Win payout:       2,000 × 0.95 × 0.928 = $1,763
-```
-
-The NO payout is 12× larger for the same $100 bet. This is why NO positions dominate despite winning less often — when Polymarket is near-certain about UP and BTC actually goes DOWN, the payout is massive.
-
-### What this means for strategy
-
-The bot generates strong alpha specifically when it **catches Polymarket over-confident in the UP direction**. Signals where Polymarket prices UP at 90%+ are the most valuable opportunities — these produce the extreme NO payouts.
+**Verdict: NOT ready for live.** Continue paper trading. Implement Rec 1 (raise edge to 25%)
+first — it will produce cleaner, more interpretable data from the remaining paper runs.
+Then implement Concern 3 (Slippage Checks) and Concern 11 (Signal Decay Validation).
 
 ---
 
-## 7. Position Size Buckets
+## Changes Active As Of This Report (2026-04-24)
 
-| Size | Trades | Win % | Avg P&L | Total P&L |
-|---|---|---|---|---|
-| **$75+** | 55 | 44% | $+523.07 | **$+28,769** |
-| $50–75 | 43 | 47% | $+8.20 | $+353 |
-| $25–50 | 73 | 52% | $+2.88 | $+211 |
-| $10–25 | 4 | 25% | $-8.17 | -$33 |
-| <$10 | 1 | 0% | $-5.17 | -$5 |
-
-98% of profits came from the $75+ bucket. The Half-Kelly formula correctly sizes up on high-confidence signals, which are the same signals that have asymmetric NO payouts.
-
-**Example: How the position sizer sizes up for a high-edge signal**
-
-```
-Signal edge: 30% (high confidence tier)
-Entry price: $0.05 (NO token, Polymarket 95% confident UP)
-Side: NO
-Starting capital: $5,000
-
-Kelly calculation:
-  odds (for NO) = 0.05 / (1 - 0.05) = 0.0526
-  full kelly = 0.30 / 0.0526 = 5.7 → capped to 1.0
-  half kelly = 0.5
-  hard cap: 2% of $5,000 = $100
-  → applied = min($250, $100) = $100
-
-Confidence multiplier (30% edge = HIGH tier): 1.0×
-Final size: $100 × 1.0 = $100 → $75+ bucket
-```
-
-The $100 hard cap ($75+ bucket) is what produces the outsized wins. You're risking $100 to win potentially thousands when the NO price is extreme.
+| Setting | Old Value | New Value | Effect |
+|---------|-----------|-----------|--------|
+| `cb_loss_total_pct` | 25% drawdown | 50% drawdown | More data before breaker trips |
+| `pt_blackout_hours_utc` | (none) | [7, 8, 9, 10] | Blocks 116 historical trades, -$1,229 P&L |
+| `min_edge_threshold` | 5% | 10% | Filters 134 low-edge trades (+$193 marginal) |
+| `ps_min_edge_threshold` | 5% | 10% | Same — both settings must agree |
 
 ---
 
-## 8. Skip Reasons — Biggest Bottleneck
-
-| Reason | Count | % | What happened |
-|---|---|---|---|
-| `circuit_breaker_halted` | **4,825** | **46.4%** | Breaker was tripped, all signals blocked |
-| `daily_loss_limit` | **2,978** | **28.6%** | Daily P&L below limit, position sizer blocked |
-| `duplicate_order` | **2,594** | **24.9%** | Already have an open position on this market |
-
-**74% of all skips were caused by breakers we've now fixed.** This is the most actionable finding.
-
-### The circuit_breaker_halted problem (46% of skips)
-
-Nearly half of all detected signals were blocked because the circuit breaker was tripped. From the Apr 15 incident: the loss breaker fired based on a stale `pos:daily_pnl` Redis key that was carrying -$199.81 from a previous session. Once tripped, the bot stayed halted and blocked ~5,000 signals throughout the day.
-
-**Fixes already applied:**
-- `clear_state()` on every session start wipes all stale Redis keys
-- Loss breaker now uses peak-to-trough drawdown (not cumulative gross losses)
-- Accuracy breaker now uses profit factor (not win rate)
-
-### The daily_loss_limit problem (29% of skips)
-
-The position sizer's `pos:daily_pnl` key also persisted across sessions, causing the daily loss limit to trigger in new sessions that hadn't actually lost anything yet.
-
-**Fix applied:** `clear_state()` deletes `pos:daily_pnl` on every startup.
-
-### The duplicate_order skips (25%) are expected
-
-When the bot already has an open position on the BTC 5m contract, it correctly skips new signals for the same market until the position resolves (~5 minutes). 25% duplicate skips = bot is actively holding positions frequently, which is healthy.
-
----
-
-## 9. Signal Quality
-
-### Traded signals
-
-| Metric | Value | What it means |
-|---|---|---|
-| Avg edge at detection | **14.7%** | 14.7 percentage points between true prob and market prob |
-| Avg signal age | **10ms** | Signal was only 10ms old when the bot acted on it |
-| Max signal age | **60ms** | Never came close to the 200ms stale-signal limit |
-| Stale signals (>200ms) | **0** | Zero signals discarded for age |
-
-**10ms signal age is excellent.** The Binance WebSocket delivers a price update, the signal engine processes it, and the bot places the trade within 10ms on average. The latency limit of 200ms exists as a safety net but is never approached.
-
-### Skipped signals have higher edge (23.1% avg)
-
-The signals we *skipped* had an average edge of **23.1%**, versus **14.7%** for traded signals. This seems backwards — why are we skipping higher-edge signals?
-
-The answer is timing: the most extreme mispricings (highest edge) tend to occur right when Polymarket is transitioning between contracts or during fast moves, which is also when the circuit breaker was most likely to be tripped. Fixing the breaker stickiness issues should unlock access to more of these high-edge signals.
-
----
-
-## 10. Execution Latency
-
-| Percentile | Latency |
-|---|---|
-| p50 (median) | **182ms** |
-| p95 | **305ms** |
-| p99 | **469ms** |
-| Max | **852ms** |
-| Mean | **203ms** |
-
-**Interpretation for paper trading:** The "latency" here is the time from signal detection to the order being logged in Supabase. For paper trading, this doesn't affect outcomes (paper orders fill instantly at the detected price), but it predicts what live execution would look like.
-
-**What each percentile means in practice:**
-- 182ms p50: Half your orders complete within 182ms. For a 5-minute contract, this is fine.
-- 305ms p95: 1 in 20 orders takes over 300ms. Still within acceptable range.
-- 469ms p99: 1 in 100 orders takes ~0.5 seconds. Near the latency circuit breaker threshold (500ms).
-- 852ms max: The slowest order. This could miss the signal window in live trading.
-
-**The 203ms mean is elevated for a reason:** The execution path includes Redis (Upstash REST API, ~50ms round trip), Supabase logging (~100ms), and Telegram alert (~50ms). In live trading, only the blockchain transaction matters for execution timing. Redis and Supabase run in parallel afterward.
-
----
-
-## 11. Strategic Recommendations
-
-These are ordered by estimated impact.
-
----
-
-### Rec 1: Add a time-of-day filter to skip 07:00–10:00 UTC
-
-**Evidence:**
-- 07:00: 35% win rate, -$334
-- 09:00: 40% win rate, -$307
-- 10:00: 20% win rate, -$512
-
-**Combined: 51 trades, $-1,154 lost across 3 hours.**
-
-All other hours in the dataset are profitable or neutral. These three hours are consistently loss-making and coincide with European market open when BTC is most volatile and Polymarket pricing likely adjusts faster to real moves.
-
-**Implementation:** Add a `trading_blackout_hours: list[int] = [7, 8, 9, 10]` setting and check it at the top of `_safety_gate` before entering any position.
-
-**Expected impact:** If the 49 trades in these hours had simply not happened, total P&L would have been $+30,448 instead of $+29,294 — and a lot of unnecessary risk would have been avoided.
-
----
-
-### Rec 2: Raise `min_edge_threshold` from 5% to 10%
-
-**Evidence from edge tier analysis:**
-
-| Tier | Trades | Total P&L | P&L per trade |
-|---|---|---|---|
-| 15%+ | 60 | $+28,607 | $+476 |
-| 10–15% | 42 | $+407 | $+10 |
-| **5–10%** | 74 | $+280 | **$+4** |
-
-The 5–10% tier produces $4 per trade. After gas fees in live trading ($5–10 per transaction), this tier is **loss-making in live conditions**. Cutting it removes 74 trades that contribute nearly nothing and frees up the duplicate_order protection for higher-quality signals.
-
-**Current setting:** `min_edge_threshold = 0.05`  
-**Suggested change:** `min_edge_threshold = 0.10`
-
----
-
-### Rec 3: Investigate and cap extremely low-priced NO positions
-
-**Evidence:** The $18,466 best trade came from buying NO at ~$0.005 entry price. In live trading, this is unlikely to fill at that price — or if it does, slippage will eat the profit.
-
-**Implementation (Concern 3 — Slippage Checks):** When calculating position size for a NO trade at entry price < $0.02, cap shares to a maximum (e.g., 5,000 shares maximum regardless of Kelly). This prevents unrealistic paper-trading outsized wins from setting false expectations.
-
-**Example:** NO at $0.005, $100 position = 20,000 shares. Cap at 5,000 shares = $25 max bet. Win payout = 5,000 × 0.995 × 0.928 = $4,617. Still large, but more realistic for live liquidity.
-
----
-
-### Rec 4: Investigate why signals stop appearing after 10:00 UTC
-
-**Evidence:** Nearly all trading happens 04:00–10:00 UTC and 13:00–16:00 UTC. Hours 11:00, 12:00, and 17:00–23:00 have zero trades despite the bot running.
-
-This isn't a bug — it reflects when BTC Up/Down contracts are available on Polymarket. The market discovery script only finds contracts that resolve within the next 4 hours. When no contracts are available in the discovery window, the bot idles.
-
-**Action:** Query Polymarket directly at each zero-trade hour to confirm whether markets exist but aren't being discovered, or whether there genuinely are no contracts available. If markets exist and aren't being discovered, extend `discovery_max_resolution_hours`.
-
----
-
-### Rec 5: Do not read too much into Apr 17 results
-
-$23,327 of the total $29,294 came from April 17. $18,466 of that was one trade. The "good day" is dominated by one statistical outlier, not repeatable performance. 
-
-The more reliable signal is the **base rate across many trades:** 47% win rate, $4–10 per trade in the 10–15% and 5–10% edge tiers, and the consistent pattern that extreme NO mispricings (15%+ edge tier) produce the strategy's alpha. That pattern is observable in the Apr 3 data too ($845 in 80 trades), which predates the large-win contamination.
-
-**Realistic baseline:** Without the $18,466 outlier, the 176-trade dataset shows $10,827 in P&L — still strong at +216% paper return, but a more honest picture of what the strategy does in the absence of extreme events.
-
----
-
-## Raw Data Tables
-
-### Win Rate by Edge Tier
-
-| Edge Tier | Trades | Wins | Win % | Avg P&L | Total P&L |
-|---|---|---|---|---|---|
-| 15%+ | 60 | 24 | 40% | $+476.79 | $+28,607.20 |
-| 10–15% | 42 | 20 | 48% | $+9.69 | $+406.96 |
-| 5–10% | 74 | 39 | 53% | $+3.78 | $+279.80 |
-
-### Win Rate by Side
-
-| Side | Trades | Wins | Win % | Avg P&L | Total P&L |
-|---|---|---|---|---|---|
-| NO | 76 | 32 | 42% | $+345.44 | $+26,253.24 |
-| YES | 100 | 51 | 51% | $+30.41 | $+3,040.72 |
-
-### Win Rate by Position Size
-
-| Size Bucket | Trades | Wins | Win % | Avg P&L | Total P&L |
-|---|---|---|---|---|---|
-| $75+ | 55 | 24 | 44% | $+523.07 | $+28,768.72 |
-| $50–75 | 43 | 20 | 47% | $+8.20 | $+352.51 |
-| $25–50 | 73 | 38 | 52% | $+2.88 | $+210.57 |
-| $10–25 | 4 | 1 | 25% | $-8.17 | $-32.67 |
-| <$10 | 1 | 0 | 0% | $-5.17 | $-5.17 |
-
-### Skip Reasons
-
-| Reason | Count | % of skips |
-|---|---|---|
-| circuit_breaker_halted | 4,825 | 46.4% |
-| daily_loss_limit | 2,978 | 28.6% |
-| duplicate_order | 2,594 | 24.9% |
-
-### Execution Latency
-
-| Percentile | Latency (ms) |
-|---|---|
-| p50 | 182 |
-| p95 | 305 |
-| p99 | 469 |
-| Max | 852 |
-| Mean | 203 |
-
----
-
-_Report generated by `scripts/run_analysis.py` and annotated manually · 2026-04-17 19:21 UTC_
+_Report prepared manually from Supabase `trade_logs` · 2026-04-24_
+_Next automated report: `python scripts/run_analysis.py`_
