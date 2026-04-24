@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     min_position_usd: float = 2.00  # Skip trades below $2 (gas cost protection)
 
     # === Edge Detection ===
-    min_edge_threshold: float = 0.10  # 10% minimum edge to trade (raised from 5% per Rec 2)
+    min_edge_threshold: float = 0.25  # 25% minimum edge (30%+ tier = 99% of profits)
     max_signal_age_ms: int = 200  # Discard signals older than 200ms
     max_slippage_pct: float = 0.005  # 0.5% max acceptable slippage
 
@@ -77,10 +77,10 @@ class Settings(BaseSettings):
     ps_use_half_kelly: bool = True  # Always True in production
 
     # Confidence tiers (edge thresholds)
-    ps_high_confidence_edge: float = 0.15  # 15%+ edge → full size
-    ps_medium_confidence_edge: float = 0.10  # 10-15% edge → half size
-    ps_low_confidence_edge: float = 0.05  # 5-10% edge → quarter size
-    ps_min_edge_threshold: float = 0.10  # Below 10% → no trade (raised from 5% per Rec 2)
+    ps_high_confidence_edge: float = 0.40  # 40%+ edge → full size
+    ps_medium_confidence_edge: float = 0.30  # 30-40% edge → half size
+    ps_low_confidence_edge: float = 0.25  # 25-30% edge → quarter size
+    ps_min_edge_threshold: float = 0.25  # Below 25% → no trade (raised from 10% per Rec 1)
 
     # Confidence multipliers
     ps_high_confidence_mult: float = 1.0
