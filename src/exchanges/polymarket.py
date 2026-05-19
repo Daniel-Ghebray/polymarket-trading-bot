@@ -51,6 +51,7 @@ _HEADERS = {
 # Starts at 5s, doubles each consecutive 403, caps at 60s. Resets on success.
 _403_BACKOFF_INITIAL_S = 5.0
 _403_BACKOFF_MAX_S = 60.0
+_403_ERROR_THRESHOLD = 5  # escalate from WARNING to ERROR after this many consecutive 403s
 
 
 @dataclass
@@ -298,14 +299,18 @@ class PolymarketFeed:
                         _403_BACKOFF_INITIAL_S * (2.0 ** (self._403_consecutive - 1)),
                         _403_BACKOFF_MAX_S,
                     )
-                    body = (await resp.text())[:_ERROR_BODY_MAX_CHARS]
-                    logger.warning(
-                        "Polymarket 403 (Cloudflare?) attempt=%d backoff=%.0fs "
-                        "token=%s body_preview=%s",
-                        self._403_consecutive,
-                        backoff,
-                        token_id[:20],
-                        body[:200],
+                    log_fn = (
+                        logger.error
+                        if self._403_consecutive >= _403_ERROR_THRESHOLD
+                        else logger.warning
+                    )
+                    log_fn(
+                        "Polymarket 403 (Cloudflare block) — price cache will go stale",
+                        extra={
+                            "consecutive_403s": self._403_consecutive,
+                            "backoff_s": backoff,
+                            "token_id": token_id[:20],
+                        },
                     )
                     await asyncio.sleep(backoff)
                     return

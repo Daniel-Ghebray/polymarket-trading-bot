@@ -13,7 +13,7 @@ import logging
 from typing import TYPE_CHECKING, Any, cast
 
 import asyncpg
-from asyncpg import Connection, Pool, PostgresError, Record
+from asyncpg import Connection, InterfaceError, Pool, PostgresError, Record
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -66,6 +66,7 @@ class SupabaseClient:
                 max_size=_POOL_MAX_SIZE,
                 command_timeout=_POOL_COMMAND_TIMEOUT_S,
                 statement_cache_size=0,  # required for Supabase PgBouncer (transaction mode)
+                max_inactive_connection_lifetime=300.0,  # recycle idle connections every 5min
             )
             # Verify connectivity with a lightweight query
             await self.fetch_one("SELECT 1 AS alive")
@@ -118,10 +119,10 @@ class SupabaseClient:
             async with pool.acquire() as raw_conn:
                 conn = cast("Connection[Record]", raw_conn)
                 return await conn.execute(query, *args)
-        except PostgresError as exc:
+        except (PostgresError, InterfaceError, OSError) as exc:
             logger.error(
                 "Supabase execute failed",
-                extra={"query_preview": query[:80], "error": str(exc)},
+                extra={"query_preview": query[:80], "error": str(exc), "error_type": type(exc).__name__},
             )
             raise SupabaseUnavailableError(f"Supabase execute failed: {exc}") from exc
 
@@ -144,10 +145,10 @@ class SupabaseClient:
                 conn = cast("Connection[Record]", raw_conn)
                 row = await conn.fetchrow(query, *args)
                 return dict(row) if row is not None else None
-        except PostgresError as exc:
+        except (PostgresError, InterfaceError, OSError) as exc:
             logger.error(
                 "Supabase fetch_one failed",
-                extra={"query_preview": query[:80], "error": str(exc)},
+                extra={"query_preview": query[:80], "error": str(exc), "error_type": type(exc).__name__},
             )
             raise SupabaseUnavailableError(f"Supabase fetch_one failed: {exc}") from exc
 
@@ -170,10 +171,10 @@ class SupabaseClient:
                 conn = cast("Connection[Record]", raw_conn)
                 rows = await conn.fetch(query, *args)
                 return [dict(row) for row in rows]
-        except PostgresError as exc:
+        except (PostgresError, InterfaceError, OSError) as exc:
             logger.error(
                 "Supabase fetch_many failed",
-                extra={"query_preview": query[:80], "error": str(exc)},
+                extra={"query_preview": query[:80], "error": str(exc), "error_type": type(exc).__name__},
             )
             raise SupabaseUnavailableError(f"Supabase fetch_many failed: {exc}") from exc
 
@@ -196,13 +197,14 @@ class SupabaseClient:
                 conn = cast("Connection[Record]", raw_conn)
                 async with conn.transaction():
                     await conn.executemany(query, args_list)
-        except PostgresError as exc:
+        except (PostgresError, InterfaceError, OSError) as exc:
             logger.error(
                 "Supabase execute_many failed",
                 extra={
                     "query_preview": query[:80],
                     "batch_size": len(args_list),
                     "error": str(exc),
+                    "error_type": type(exc).__name__,
                 },
             )
             raise SupabaseUnavailableError(f"Supabase execute_many failed: {exc}") from exc

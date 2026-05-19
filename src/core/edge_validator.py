@@ -382,7 +382,13 @@ class EdgeValidator:
         except SupabaseUnavailableError as exc:
             logger.error(
                 "Failed to log edge observation",
-                extra={"observation_id": observation_id, "error": str(exc)},
+                extra={"observation_id": observation_id, "error": str(exc), "error_type": type(exc).__name__},
+            )
+            self._buffer_locally(observation_id, signal, update, now_ms)
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "Unexpected error in _log_observation — write dropped",
+                extra={"observation_id": observation_id, "error": str(exc), "error_type": type(exc).__name__},
             )
             self._buffer_locally(observation_id, signal, update, now_ms)
 
