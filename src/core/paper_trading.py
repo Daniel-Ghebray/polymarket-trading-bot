@@ -172,6 +172,7 @@ class PaperTradingEngine:
         self._last_binance_price: float = 0.0
         self._start_time: float = 0.0
         self._running: bool = False
+        self._last_price_at: float = 0.0
 
         # Session-level stats (also queryable for dashboard)
         self._total_trades: int = 0
@@ -259,7 +260,11 @@ class PaperTradingEngine:
         from src.safety.reconnection import FeedConfig
 
         async def _validate_binance() -> bool:
-            return self._last_binance_price > 0.0
+            return (time.time() - self._last_price_at) < 15.0
+
+        async def _reconnect_binance() -> bool:
+            # BinanceFeed restarts itself via aiohttp heartbeat; nothing to trigger here.
+            return True
 
         async def _noop() -> bool:
             return True
@@ -268,7 +273,7 @@ class PaperTradingEngine:
             FeedConfig(
                 name="binance_btc",
                 heartbeat_timeout_s=self._settings.heartbeat_timeout_s,
-                reconnect_callback=_noop,
+                reconnect_callback=_reconnect_binance,
                 validate_callback=_validate_binance,
                 max_reconnect_attempts=self._settings.reconnect_max_attempts,
             )
@@ -347,6 +352,7 @@ class PaperTradingEngine:
             update: New price update from the Binance WebSocket feed.
         """
         self._last_binance_price = update.price
+        self._last_price_at = time.time()
         now_ms = int(time.time() * 1000)
 
         with contextlib.suppress(RedisUnavailableError):

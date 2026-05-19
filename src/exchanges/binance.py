@@ -180,7 +180,7 @@ class BinanceFeed:
 
         async with (
             aiohttp.ClientSession() as session,
-            session.ws_connect(self._ws_url) as ws,
+            session.ws_connect(self._ws_url, heartbeat=20.0) as ws,
         ):
             logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
 
