@@ -1,15 +1,17 @@
 """Binance WebSocket price feed.
 
-Connects to the Binance trade stream for real-time price updates.
-Implements heartbeat monitoring and reconnection with exponential backoff.
+Connects to the Binance 24hr ticker stream for real-time price updates.
+Implements receive-timeout detection and reconnection with exponential backoff.
 
 This component is on the CRITICAL PATH — no LLM calls, minimal latency.
 
-Stream used: {symbol}@trade
-    e.g. wss://stream.binance.com:9443/ws/btcusdt@trade
+Stream used: {symbol}@ticker
+    e.g. wss://stream.binance.us:9443/ws/btcusdt@ticker
 
-Each message delivers a trade price with the exchange's own timestamp,
-which is what the signal engine uses (never local clock for edge calcs).
+Each message is a 24hrTicker event pushed every ~1 second. Field "c" carries
+the last trade price and "E" carries the exchange event timestamp in ms.
+The @trade stream is not used because Binance.US throttles it per-IP after
+sustained high reconnect frequency; @ticker is not subject to that limit.
 """
 
 import asyncio
@@ -111,7 +113,7 @@ class BinanceFeed:
         """
         self._symbol = symbol.lower()
         self._on_price_update = on_price_update
-        self._ws_url = f"{ws_base_url}/{self._symbol}@trade"
+        self._ws_url = f"{ws_base_url}/{self._symbol}@ticker"
         self._max_reconnect_attempts = max_reconnect_attempts
         self._heartbeat_timeout_s = heartbeat_timeout_s
         self._running = False
@@ -168,19 +170,19 @@ class BinanceFeed:
     async def _connect_and_stream(self) -> None:
         """Open a WebSocket connection and process messages until disconnect.
 
-        Uses aiohttp's native heartbeat to send periodic ping frames and detect
-        dead connections — avoids asyncio.wait_for which cancels ws.receive() and
-        corrupts aiohttp WebSocket state in Python 3.11+.
+        Application-level silence is detected via asyncio.wait_for in
+        _iterate_messages. No aiohttp heartbeat param is used — Binance.US
+        stops delivering trade messages when it receives client-initiated PINGs.
 
         Raises:
-            aiohttp.ClientError: On connection or protocol errors (including heartbeat timeout).
-            ConnectionError: If the server closes the connection.
+            aiohttp.ClientError: On connection or protocol errors.
+            ConnectionError: If the server closes the connection or silence exceeds timeout.
         """
         logger.info("Connecting to Binance WebSocket", extra={"url": self._ws_url})
 
         async with (
             aiohttp.ClientSession() as session,
-            session.ws_connect(self._ws_url, heartbeat=20.0) as ws,
+            session.ws_connect(self._ws_url) as ws,
         ):
             logger.info("Binance WebSocket connected", extra={"symbol": self._symbol})
 
@@ -229,10 +231,12 @@ class BinanceFeed:
                 raise ConnectionError(f"WebSocket closed: type={msg.type}")
 
     def _parse_trade_message(self, raw: str) -> BinancePriceUpdate | None:
-        """Parse a raw JSON trade message into a BinancePriceUpdate.
+        """Parse a raw JSON 24hrTicker message into a BinancePriceUpdate.
 
-        Expected Binance trade stream format:
-            {"e":"trade","s":"BTCUSDT","p":"89240.50","T":1711389781000,...}
+        Expected Binance ticker stream format:
+            {"e":"24hrTicker","E":1711389781000,"s":"BTCUSDT","c":"89240.50",...}
+
+        Fields used: "c" = last price, "E" = event timestamp ms.
 
         Args:
             raw: Raw JSON string from WebSocket.
@@ -245,10 +249,10 @@ class BinanceFeed:
         received_at_ms = int(time.time() * 1000)
         try:
             data = json.loads(raw)
-            if data.get("e") != "trade":
+            if data.get("e") != "24hrTicker":
                 return None
-            price = float(data["p"])
-            exchange_ts = int(data["T"])
+            price = float(data["c"])  # last trade price
+            exchange_ts = int(data["E"])  # event timestamp
             symbol = str(data["s"])
             if price <= 0:
                 logger.warning("Received non-positive price from Binance", extra={"price": price})
