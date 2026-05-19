@@ -202,10 +202,16 @@ class BinanceFeed:
             BinancePriceUpdate for each valid trade message.
 
         Raises:
-            ConnectionError: If the server closes the connection.
+            ConnectionError: If the server closes the connection or no message
+                arrives within heartbeat_timeout_s seconds.
         """
         while self._running:
-            msg = await ws.receive()
+            try:
+                msg = await asyncio.wait_for(ws.receive(), timeout=self._heartbeat_timeout_s)
+            except asyncio.TimeoutError:
+                raise ConnectionError(
+                    f"No message for {self._heartbeat_timeout_s:.0f}s — reconnecting"
+                )
 
             if msg.type == aiohttp.WSMsgType.TEXT:
                 update = self._parse_trade_message(msg.data)

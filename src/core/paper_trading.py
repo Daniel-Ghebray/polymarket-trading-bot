@@ -173,6 +173,7 @@ class PaperTradingEngine:
         self._start_time: float = 0.0
         self._running: bool = False
         self._last_price_at: float = 0.0
+        self._binance_task: asyncio.Task[None] | None = None
 
         # Session-level stats (also queryable for dashboard)
         self._total_trades: int = 0
@@ -263,7 +264,13 @@ class PaperTradingEngine:
             return (time.time() - self._last_price_at) < 15.0
 
         async def _reconnect_binance() -> bool:
-            # BinanceFeed restarts itself via aiohttp heartbeat; nothing to trigger here.
+            if self._binance_task is None or self._binance_task.done():
+                logger.warning(
+                    "BinanceFeed task dead — restarting", extra={"feed": "binance_btc"}
+                )
+                self._binance_task = asyncio.create_task(
+                    self._binance_feed.start(), name="binance-feed"
+                )
             return True
 
         async def _noop() -> bool:
@@ -303,10 +310,13 @@ class PaperTradingEngine:
             self._resolution_monitor(), name="resolution-monitor"
         )
         self._rotation_task = asyncio.create_task(self._rotation_loop(), name="contract-rotation")
+        self._binance_task = asyncio.create_task(
+            self._binance_feed.start(), name="binance-feed"
+        )
         try:
-            await self._binance_feed.start()
+            await self._binance_task
         finally:
-            for task in (self._resolution_task, self._rotation_task):
+            for task in (self._resolution_task, self._rotation_task, self._binance_task):
                 if task is not None:
                     task.cancel()
                     with contextlib.suppress(asyncio.CancelledError):

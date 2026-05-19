@@ -345,11 +345,12 @@ class ReconnectionManager:
             self._current_attempts.pop(feed_name, None)
 
     async def _reconnect_feed(self, feed_name: str, disconnect_epoch: float) -> bool:
-        """Exponential backoff reconnection for a single feed.
+        """Exponential backoff reconnection for a single feed, retrying indefinitely.
 
-        Attempts reconnect_callback up to max_reconnect_attempts times.
-        On each successful callback, also runs validate_callback — if data
-        is stale the attempt continues to the next iteration.
+        Runs until validation succeeds or monitoring is stopped. After
+        max_reconnect_attempts consecutive failures, fires a CRITICAL alert and
+        triggers the circuit breaker — then keeps retrying at max_backoff_s
+        intervals. The alert fires only once per disconnect event.
 
         Args:
             feed_name: Name of the feed to reconnect.
@@ -357,20 +358,22 @@ class ReconnectionManager:
 
         Returns:
             True if reconnected and validated successfully.
-            False if all attempts were exhausted.
+            False if monitoring was stopped before a successful reconnect.
         """
         config = self._feeds[feed_name]
         max_attempts = config.max_reconnect_attempts
+        attempt = 0
+        _alert_sent = False
 
-        for attempt in range(max_attempts):
+        while self._running:
             wait_s = float(min(2**attempt, self._settings.rc_max_backoff_s))
             self._current_attempts[feed_name] = attempt + 1
+            label = f"{attempt + 1}/{max_attempts}" if attempt < max_attempts else f"{attempt + 1}"
 
             logger.info(
-                "RECONNECT: %s attempt %d/%d, waiting %.0fs",
+                "RECONNECT: %s attempt %s, waiting %.0fs",
                 feed_name,
-                attempt + 1,
-                max_attempts,
+                label,
                 wait_s,
                 extra={"feed": feed_name, "attempt": attempt + 1, "wait_s": wait_s},
             )
@@ -398,6 +401,10 @@ class ReconnectionManager:
                         attempt_number=attempt + 1,
                         error="data validation failed — stale data",
                     )
+                    attempt += 1
+                    if attempt >= max_attempts and not _alert_sent:
+                        _alert_sent = True
+                        await self._send_exhaustion_alert(feed_name, disconnect_epoch, attempt)
                     continue
 
                 # ── Success ──
@@ -433,10 +440,9 @@ class ReconnectionManager:
 
             except Exception as exc:
                 logger.warning(
-                    "RECONNECT_FAILED: %s attempt %d/%d: %s",
+                    "RECONNECT_FAILED: %s attempt %s: %s",
                     feed_name,
-                    attempt + 1,
-                    max_attempts,
+                    label,
                     exc,
                     extra={
                         "feed": feed_name,
@@ -450,28 +456,43 @@ class ReconnectionManager:
                     attempt_number=attempt + 1,
                     error=str(exc),
                 )
+                attempt += 1
+                if attempt >= max_attempts and not _alert_sent:
+                    _alert_sent = True
+                    await self._send_exhaustion_alert(feed_name, disconnect_epoch, attempt)
 
-        # ── All attempts exhausted ──
+        return False
+
+    async def _send_exhaustion_alert(
+        self, feed_name: str, disconnect_epoch: float, attempt: int
+    ) -> None:
+        """Send CRITICAL alert and trigger circuit breaker after exhausting attempts.
+
+        Called once per disconnect event. Retrying continues after this.
+
+        Args:
+            feed_name: Name of the feed.
+            disconnect_epoch: When the disconnect was first detected.
+            attempt: Total attempts made so far.
+        """
         downtime_s = time.time() - disconnect_epoch
         logger.error(
-            "RECONNECT_EXHAUSTED: %s unreachable after %d attempts (%.1fs downtime)",
+            "RECONNECT_EXHAUSTED: %s after %d attempts (%.1fs) — retrying at max backoff",
             feed_name,
-            max_attempts,
+            attempt,
             downtime_s,
-            extra={"feed": feed_name, "max_attempts": max_attempts, "downtime_s": downtime_s},
+            extra={"feed": feed_name, "attempts": attempt, "downtime_s": downtime_s},
         )
         with contextlib.suppress(RedisUnavailableError):
             await self._redis.incr_with_ttl(_KEY_DISC_COUNT.format(name=feed_name), 86400)
-
         await self._telegram.send(
-            f"CRITICAL: Cannot reconnect to {feed_name} after {max_attempts} attempts. "
-            "Trading paused.",
+            f"CRITICAL: {feed_name} unreachable after {attempt} attempts "
+            f"({downtime_s:.0f}s downtime). Retrying every "
+            f"{self._settings.rc_max_backoff_s:.0f}s.",
             AlertLevel.CRITICAL,
         )
         if self._on_circuit_breaker_trigger is not None:
             await self._on_circuit_breaker_trigger()
-
-        return False
 
     async def _validate_feed(self, feed_name: str) -> bool:
         """Post-reconnect data freshness check.
