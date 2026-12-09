@@ -9,7 +9,7 @@ A **Polymarket latency arbitrage bot** that detects and trades price lag between
 
 **One-sentence summary:** Detect crypto price moves on Binance → calculate true probability → compare to Polymarket price → trade the difference before the market catches up.
 
-**Current phase:** Paper trading — live on production server (`root@87.99.133.68`) since 2026-04-04. All 6 paper trading safety concerns are complete and wired into the trading loop.
+**Current phase:** Paper trading — live on production server since 2026-04-04. All 6 paper trading safety concerns are complete and wired into the trading loop.
 
 ---
 
@@ -74,7 +74,7 @@ Monitors news and market conditions. Identifies new market opportunities. Feeds 
 
 ### Also running ✅
 - CI/CD pipeline (GitHub Actions)
-- Docker container `paper-trader` on `root@87.99.133.68`
+- Docker container `paper-trader` on production server
 - Paper trading engine (`src/core/paper_trading.py`)
 - Live dashboard (`dashboard/index.html`) reading from Supabase
 - All 6 paper trading safety concerns wired and active
