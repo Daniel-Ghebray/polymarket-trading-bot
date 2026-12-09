@@ -1,7 +1,7 @@
 # Paper Trading Analysis Report
 _Generated: 2026-04-24 (deep analysis)_
 _Clean-session data from: `2026-04-03 07:15 UTC`_
-_Bot live on `root@87.99.133.68` since 2026-04-04_
+_Bot live on the production server since 2026-04-04_
 
 ---
 

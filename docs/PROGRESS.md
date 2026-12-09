@@ -55,7 +55,7 @@ All six concerns implemented in a single day:
 ### Paper Trading Engine (2026-04-02)
 - [x] `src/core/paper_trading.py` — wires all 6 safety systems into a single async trading loop
 - [x] `scripts/run_paper.py` — entrypoint, starts bot in paper trading mode
-- [x] Deployed to server at `root@87.99.133.68` as Docker container `paper-trader`
+- [x] Deployed to server at the production server as Docker container `paper-trader`
 
 ### Paper Trading Dashboard (2026-04-03)
 - [x] `dashboard/index.html` — live read-only dashboard (plain HTML + JS, no framework)
@@ -91,7 +91,7 @@ All six concerns implemented in a single day:
 ## Current Status 🔄
 
 ### Paper Trading — Running
-- Container `paper-trader` healthy on `root@87.99.133.68`
+- Container `paper-trader` healthy on the production server
 - Trading BTC 5m and 15m Up/Down contracts on Polymarket
 - All 6 safety systems active
 - Logs flowing to Supabase
